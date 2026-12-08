@@ -63,6 +63,20 @@ test("OG generation lays the text over a configured background", async () => {
   assert.deepEqual([...data.subarray(corner, corner + 3)], [0xf4, 0x72, 0xb6]);
 });
 
+test("OG glow fades out in the configured accent alone", async () => {
+  const config = await fixture();
+  const outerGlow = async (accent) => {
+    await generateOgImages({ ...config, accent });
+    const { data, info } = await sharp(await readFile(path.join(config.publicDir, "og", "index.png"))).raw().toBuffer({ resolveWithObject: true });
+    // Below the brand line and above the title, where the glow is fading out.
+    const offset = (info.width * 347 + 240) * info.channels;
+    return [...data.subarray(offset, offset + 3)];
+  };
+
+  // A second fixed color in the glow's outer stops would make both cards the same here.
+  assert.notDeepEqual(await outerGlow("#f472b6"), await outerGlow("#60a5fa"));
+});
+
 test("public output paths cannot escape the configured prefix", () => {
   assert.throws(() => resolvePublicImagePath("/tmp/public", "/other/card.png", "/og"), /Unsafe/);
   assert.throws(() => resolvePublicImagePath("/tmp/public", "/og/../card.png", "/og"), /Unsafe/);
