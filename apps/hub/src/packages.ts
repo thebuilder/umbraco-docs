@@ -89,7 +89,7 @@ export const packages = [
       github: "https://github.com/thebuilder/umbraco-schema-city",
     },
     logo: "/logos/schema-city.svg",
-    compatibility: { umbraco: ">=17 <19", dotnet: ">=10" },
+    compatibility: { umbraco: ">=17 <20", dotnet: ">=10" },
     status: "preview",
     categories: ["Developer Tools", "Editor Tools"],
   }),
