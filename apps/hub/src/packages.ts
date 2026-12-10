@@ -109,6 +109,21 @@ export const packages = [
     categories: ["Headless", "Developer Tools"],
   }),
   defineUmbracoPackage({
+    id: "thebuilder.cachetags",
+    name: "Cache Tags",
+    summary: "Tags Delivery API responses with cache keys, and purges exactly the right ones once every server has applied a change.",
+    links: {
+      docs: "https://cache-tags.thebuilder.dk/",
+      nuget: "https://www.nuget.org/packages/TheBuilder.CacheTags",
+      marketplace: "https://marketplace.umbraco.com/package/thebuilder.cachetags",
+      github: "https://github.com/thebuilder/umbraco-cache-tags",
+    },
+    logo: "/logos/cache-tags.svg",
+    compatibility: { umbraco: ">=17.4 <19", dotnet: ">=10" },
+    status: "stable",
+    categories: ["Headless", "Developer Tools"],
+  }),
+  defineUmbracoPackage({
     id: "charlietango.umbracorichtext",
     name: "Umbraco Rich Text",
     summary: "Renders the rich text JSON from the Umbraco Content Delivery API with React. You decide how each block and node is rendered.",
