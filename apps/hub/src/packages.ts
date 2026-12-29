@@ -124,6 +124,20 @@ export const packages = [
     categories: ["Headless", "Developer Tools"],
   }),
   defineUmbracoPackage({
+    id: "thebuilder.umbraco-cli",
+    name: "Umbraco CLI",
+    summary: "Read and change an Umbraco site from the command line, for coding agents and for people.",
+    links: {
+      docs: "https://umbraco-cli.thebuilder.dk/",
+      npm: "https://www.npmjs.com/package/@thebuilder/umbraco-cli",
+      github: "https://github.com/thebuilder/umbraco-cli",
+    },
+    logo: "/logos/umbraco-cli.svg",
+    compatibility: { umbraco: ">=17 <20" },
+    status: "preview",
+    categories: ["Developer Tools", "Artificial Intelligence"],
+  }),
+  defineUmbracoPackage({
     id: "charlietango.umbracorichtext",
     name: "Umbraco Rich Text",
     summary: "Renders the rich text JSON from the Umbraco Content Delivery API with React. You decide how each block and node is rendered.",
