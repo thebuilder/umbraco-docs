@@ -22,7 +22,7 @@ Publishing uses npm's trusted publishing, so the repository stores no npm token.
 
 `apps/hub` is the site for [umbraco.thebuilder.dk](https://umbraco.thebuilder.dk). It is a plain Astro site, not a Blume site, built from the same shared components. It lists every package and publishes the same list as `/packages.json`, so package docs sites can show each other without keeping their own copies. It also publishes `/llms.txt` and `/sitemap.xml` from the same list.
 
-Add or update packages in [`apps/hub/src/packages.ts`](apps/hub/src/packages.ts). Each entry goes through `defineUmbracoPackage`. In `/packages.json`, logos are absolute URLs on the hub, `links.nuget` and `links.marketplace` are left out until a package is published there, and `version` only changes when a field is removed or changes meaning.
+Add or update packages in [`apps/hub/src/packages.ts`](apps/hub/src/packages.ts). Each entry goes through `defineUmbracoPackage`, sits in one of the hub's groups, and names the packages its docs site shows as `related`. In `/packages.json`, logos are absolute URLs on the hub, `links.nuget` and `links.marketplace` are left out until a package is published there, and `version` only changes when a field is removed or changes meaning.
 
 ```sh
 pnpm run hub:dev

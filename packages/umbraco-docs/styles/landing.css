@@ -1,7 +1,7 @@
 @layer udocs.tokens, udocs.motion;
 
 @layer udocs.tokens {
-  :where([data-udocs-root]) {
+  :where([data-udocs-root], .udocs-footer) {
     --udocs-accent: var(--blume-accent, #7557e8);
     --udocs-gradient: linear-gradient(105deg, #60a5fa, #a78bfa 52%, #f472b6);
     --udocs-border: var(--blume-border, #d4d4d8);
@@ -12,7 +12,9 @@
   }
 }
 
-.udocs-shell { width: 100%; max-width: 72rem; margin-inline: auto; padding-inline: 1.5rem; }
+.udocs-shell { width: 100%; max-width: 72.5rem; margin-inline: auto; padding-inline: 1.25rem; }
+  /* One weight for card and step titles; Blume resets headings to the body weight. */
+  [data-udocs-root] h3 { font-weight: 650; letter-spacing: -0.015em; }
   .udocs-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .udocs-hero { position: relative; overflow: clip; padding-block: clamp(3rem, 8vw, 6rem); }
   /* An ellipse sized to its box is transparent before the box's bottom edge, and the box never outgrows the hero, so short heroes fade out instead of cutting off. */
@@ -45,21 +47,25 @@
   .udocs-hero__inner { position: relative; }
   .udocs-hero__copy { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; text-align: center; }
   .udocs-hero__logo { width: 4.5rem; height: 4.5rem; object-fit: contain; }
-  .udocs-hero__title { max-width: 20ch; margin: 0; font-family: var(--blume-font-display, system-ui); font-size: clamp(2.4rem, 6vw, 4rem); line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; }
+  .udocs-hero__title { max-width: 20ch; margin: 0; font-family: var(--blume-font-display, system-ui); font-size: clamp(2.4rem, 6vw, 4rem); font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; }
   .udocs-hero__accent { color: transparent; background: var(--udocs-gradient); background-clip: text; -webkit-background-clip: text; }
   .udocs-hero__description { max-width: 44rem; margin: 0; color: var(--udocs-muted-foreground); font-size: clamp(1.05rem, 1.6vw, 1.25rem); line-height: 1.65; }
   .udocs-hero__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
-  .udocs-hero__compatibility { margin: 0; color: var(--udocs-muted-foreground); font-size: 0.875rem; }
+  .udocs-hero__meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 1.25rem; font-size: 0.875rem; }
+  .udocs-hero__compatibility { margin: 0; color: var(--udocs-muted-foreground); }
+  .udocs-hero__github { display: inline-flex; align-items: center; gap: 0.4rem; padding-block: 0.25rem; color: var(--udocs-muted-foreground); text-decoration: none; }
+  .udocs-hero .udocs-hero__github:hover { color: var(--udocs-foreground); text-decoration: underline; text-underline-offset: 0.2em; }
+  .udocs-hero__github:focus-visible { outline: 2px solid var(--udocs-accent); outline-offset: 3px; }
   /* Over the particles, the hero's secondary text is brighter than usual, and the particles dim
      behind it, so it keeps 4.5:1 even against the brightest of them. The buttons get a frosted
      backdrop, which an outlined button needs to stay legible there. */
-  .udocs-hero:has(> .udocs-particles) :is(.udocs-hero__description, .udocs-hero__compatibility) { color: color-mix(in oklab, var(--udocs-foreground) 82%, transparent); }
+  .udocs-hero:has(> .udocs-particles) :is(.udocs-hero__description, .udocs-hero__compatibility, .udocs-hero__github) { color: color-mix(in oklab, var(--udocs-foreground) 82%, transparent); }
   .udocs-hero:has(> .udocs-particles) .udocs-hero__actions > * { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   /* The split layout: the text on the left, the logo large on the right, where a particle logo
      forms too. Narrow screens put a smaller logo above the text. */
   .udocs-hero[data-layout="split"] .udocs-hero__inner { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 2rem clamp(2rem, 5vw, 4rem); }
   .udocs-hero[data-layout="split"] .udocs-hero__copy { align-items: flex-start; text-align: start; }
-  .udocs-hero[data-layout="split"] .udocs-hero__actions { justify-content: flex-start; }
+  .udocs-hero[data-layout="split"] :is(.udocs-hero__actions, .udocs-hero__meta) { justify-content: flex-start; }
   .udocs-hero__art { position: relative; align-self: stretch; min-height: 20rem; }
   /* The same box the particle logo fills. */
   .udocs-hero__art-logo { position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain; }
@@ -69,16 +75,19 @@
   @media (width <= 56rem) {
     .udocs-hero[data-layout="split"] .udocs-hero__inner { grid-template-columns: minmax(0, 1fr); }
     .udocs-hero[data-layout="split"] .udocs-hero__copy { align-items: center; text-align: center; }
-    .udocs-hero[data-layout="split"] .udocs-hero__actions { justify-content: center; }
+    .udocs-hero[data-layout="split"] :is(.udocs-hero__actions, .udocs-hero__meta) { justify-content: center; }
     .udocs-hero__art { order: -1; min-height: 0; height: clamp(9rem, 36vw, 15rem); }
   }
-  /* On phones the action buttons share the full width of the text column, in equal parts, and the
+  /* On phones two or more action buttons share the full width of the text column, in equal parts, and the
      install command spans the same width below them, so every site lines up the same way whatever
      its button labels. Buttons too wide to share a row wrap, each onto its own full-width row. */
   @media (width <= 36rem) {
     .udocs-hero__copy > :is(.udocs-hero__actions, .udocs-install) { align-self: stretch; }
-    .udocs-hero__actions > * { flex: 1 1 0; }
+    .udocs-hero__actions > :not(:only-child) { flex: 1 1 0; }
     .udocs-hero__copy > .udocs-install code { flex: 1; text-align: start; }
+    /* The whole command stays readable: it wraps between words, and the longest package name fits a line. */
+    .udocs-hero__copy > .udocs-install { font-size: 0.8rem; }
+    .udocs-hero .udocs-install code { white-space: normal; overflow-wrap: anywhere; }
   }
   .udocs-install { display: inline-flex; align-items: center; max-width: 100%; gap: 0.75rem; padding: 0.55rem 0.6rem 0.55rem 1rem; border: 1px solid var(--udocs-border); border-radius: var(--udocs-radius); background: var(--blume-code-background, var(--udocs-muted)); font-family: var(--blume-font-mono, monospace); font-size: 0.9rem; }
   .udocs-install > span { color: var(--udocs-muted-foreground); user-select: none; }
@@ -109,12 +118,24 @@
   .udocs-ecosystem__card > img { width: 3rem; height: 3rem; object-fit: contain; }
   .udocs-ecosystem__content { min-width: 0; }
   .udocs-ecosystem__title { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-  .udocs-ecosystem__title h3 { margin: 0; font-family: var(--blume-font-display, system-ui); font-size: 1.125rem; font-weight: 750; line-height: 1.25; }
+  .udocs-ecosystem__title h3 { margin: 0; font-family: var(--blume-font-display, system-ui); font-size: 1.125rem; line-height: 1.25; }
   .udocs-ecosystem__title svg { flex: none; color: var(--udocs-accent); transition: transform 180ms ease; }
   .udocs-ecosystem__card:hover .udocs-ecosystem__title svg { transform: translateX(3px); }
   .udocs-ecosystem p { margin: 0.55rem 0 0; color: var(--udocs-muted-foreground); line-height: 1.55; }
   @media (max-width: 56rem) { .udocs-ecosystem__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 40rem) { .udocs-ecosystem__list { grid-template-columns: 1fr; } }
+
+  .udocs-ecosystem .udocs-ecosystem__all { margin: 1.5rem 0 0; }
+  .udocs-ecosystem__all a { color: var(--udocs-accent); font-weight: 600; text-decoration: none; }
+  .udocs-ecosystem__all a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+  .udocs-ecosystem__all a:focus-visible { outline: 2px solid var(--udocs-accent); outline-offset: 3px; }
+  .udocs-footer { border-top: 1px solid var(--udocs-border); color: var(--udocs-muted-foreground); font-size: 0.875rem; }
+  .udocs-footer__inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 2rem; padding-block: 2.25rem; }
+  .udocs-footer strong { display: block; margin-bottom: 0.25rem; color: var(--udocs-foreground); }
+  .udocs-footer nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  .udocs-footer a { color: inherit; text-decoration: none; }
+  .udocs-footer a:hover { color: var(--udocs-foreground); text-decoration: underline; text-underline-offset: 0.2em; }
+  .udocs-footer a:focus-visible { outline: 2px solid var(--udocs-accent); outline-offset: 3px; }
 
 @layer udocs.motion {
   [data-udocs-motion="true"] [data-udocs-reveal] { opacity: 0; transform: translateY(0.75rem); transition: opacity 0.45s ease, transform 0.45s ease; }

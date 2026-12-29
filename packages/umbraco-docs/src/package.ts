@@ -29,6 +29,8 @@ export interface UmbracoPackage {
   compatibility: UmbracoCompatibility;
   status: UmbracoPackageStatus;
   categories?: readonly string[];
+  /** IDs of the packages to show first next to this one. */
+  related?: readonly string[];
 }
 
 const stableId = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
@@ -90,6 +92,11 @@ export function validateUmbracoPackage(value: unknown): UmbracoPackage {
     throw new TypeError("categories must contain only non-empty strings");
   }
 
+  const rawRelated = input.related;
+  if (rawRelated !== undefined && (!Array.isArray(rawRelated) || rawRelated.some((item) => typeof item !== "string" || !stableId.test(item)))) {
+    throw new TypeError("related must contain only package ids");
+  }
+
   return Object.freeze({
     id,
     name: requireString(input.name, "name"),
@@ -99,6 +106,7 @@ export function validateUmbracoPackage(value: unknown): UmbracoPackage {
     compatibility,
     status,
     ...(rawCategories === undefined ? {} : { categories: Object.freeze(rawCategories.map((category) => requireString(category, "category"))) }),
+    ...(rawRelated === undefined ? {} : { related: Object.freeze([...rawRelated] as string[]) }),
   });
 }
 

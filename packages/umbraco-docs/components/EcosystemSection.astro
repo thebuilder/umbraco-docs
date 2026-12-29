@@ -1,5 +1,5 @@
 ---
-import type { UmbracoPackage } from "@thebuilder/umbraco-docs";
+import { HUB_URL, relatedPackages, type UmbracoPackage } from "@thebuilder/umbraco-docs";
 import SectionHeading from "./SectionHeading.astro";
 
 interface Props {
@@ -7,20 +7,23 @@ interface Props {
   currentPackageId?: string;
   title?: string;
   description?: string;
+  /** How many packages to show. The rest are behind the link to the hub. */
+  limit?: number;
 }
 
 const {
   packages,
   currentPackageId,
-  title = "More from TheBuilder",
-  description = "Focused packages for modern Umbraco projects.",
+  title = "Related packages",
+  description,
+  limit = 3,
 } = Astro.props;
-const visiblePackages = packages.filter((item) => item.id !== currentPackageId);
+const visiblePackages = relatedPackages(packages, currentPackageId, limit);
 ---
 
 {visiblePackages.length > 0 && (
   <section class="udocs-shell udocs-ecosystem" aria-labelledby="udocs-ecosystem-title">
-    <SectionHeading id="udocs-ecosystem-title" title={title} description={description} />
+    <SectionHeading id="udocs-ecosystem-title" title={title} description={description} align="start" />
     <ul
       class:list={[
         "udocs-ecosystem__list",
@@ -46,5 +49,6 @@ const visiblePackages = packages.filter((item) => item.id !== currentPackageId);
         </li>
       ))}
     </ul>
+    <p class="udocs-ecosystem__all"><a href={HUB_URL}>All Umbraco packages <span aria-hidden="true">→</span></a></p>
   </section>
 )}

@@ -1,0 +1,30 @@
+---
+import { HUB_URL, type UmbracoPackage } from "@thebuilder/umbraco-docs";
+
+interface Props {
+  /** The package's manifest, which has the name and every link. */
+  package: UmbracoPackage;
+  /** Where "Docs" goes. */
+  docsHref?: string;
+}
+
+const { package: item, docsHref = "/overview" } = Astro.props;
+const { github, nuget, marketplace, npm } = item.links;
+---
+
+<footer class="udocs-footer">
+  <div class="udocs-shell udocs-footer__inner">
+    <div>
+      <strong>{item.name}</strong>
+      <span>MIT licensed · built by <a href="https://github.com/thebuilder" rel="noopener">thebuilder</a></span>
+    </div>
+    <nav aria-label="Footer">
+      <a href={docsHref}>Docs</a>
+      <a href={github} rel="noopener">GitHub</a>
+      {nuget && <a href={nuget} rel="noopener">NuGet</a>}
+      {marketplace && <a href={marketplace} rel="noopener">Marketplace</a>}
+      {npm && <a href={npm} rel="noopener">npm</a>}
+      <a href={HUB_URL}>All packages</a>
+    </nav>
+  </div>
+</footer>
