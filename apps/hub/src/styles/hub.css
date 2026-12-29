@@ -143,3 +143,20 @@ img { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .hub-package, .hub-theme-toggle { transition: none; }
 }
+
+/* The hero's row of packages, and the one that's picked. */
+.hub-picker { display: grid; gap: 0.75rem; max-width: 34rem; }
+.hub-picker__list { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0 0 -0.55rem; padding: 0; list-style: none; }
+.hub-picker__item { display: grid; width: 2.75rem; height: 2.75rem; place-items: center; padding: 0; border: 1px solid transparent; border-radius: var(--udocs-radius); background: transparent; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
+.hub-picker__item:hover { background: color-mix(in oklab, var(--udocs-foreground) 8%, transparent); }
+.hub-picker__item[aria-pressed="true"] { border-color: color-mix(in oklab, var(--udocs-accent) 60%, transparent); background: color-mix(in oklab, var(--udocs-accent) 12%, transparent); }
+.hub-picker__item:focus-visible { outline: 2px solid var(--udocs-accent); outline-offset: 2px; }
+.hub-picker__details { display: grid; line-height: 1.55; }
+.hub-picker__details > p { grid-area: 1 / 1; margin: 0; visibility: hidden; color: color-mix(in oklab, var(--udocs-foreground) 82%, transparent); }
+.hub-picker__details > p[data-active] { visibility: visible; }
+.hub-picker__details a { color: var(--udocs-accent); font-weight: 600; }
+@media (width <= 56rem) {
+  .hub-picker__list { justify-content: center; margin-inline: 0; }
+  .hub-picker__details { text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .hub-picker__item { transition: none; } }

@@ -5,11 +5,12 @@ import LandingHero from "@thebuilder/umbraco-docs/components/LandingHero";
 import LandingRoot from "@thebuilder/umbraco-docs/components/LandingRoot";
 import SectionHeading from "@thebuilder/umbraco-docs/components/SectionHeading";
 
+import HeroPackages from "../components/HeroPackages.astro";
 import Layout from "../layouts/Layout.astro";
 import { formatUmbracoVersions } from "@thebuilder/umbraco-docs";
 import { docsLabel } from "../format.ts";
 import { packageGroups } from "../packages.ts";
-import { markFlow, tagline } from "../site.ts";
+import { tagline } from "../site.ts";
 
 const profileUrl = "https://github.com/thebuilder";
 ---
@@ -21,12 +22,14 @@ const profileUrl = "https://github.com/thebuilder";
 >
   <LandingRoot class="hub">
     <LandingHero
+      layout="split"
       title="Umbraco packages,"
       accent="built to stay out of the way"
       description={tagline}
       github={profileUrl}
     >
-      <HeroParticles slot="background" logo="/mark.svg" flow={markFlow} />
+      <HeroParticles slot="background" logo="/mark.svg" />
+      <HeroPackages slot="install" />
     </LandingHero>
 
     <div id="packages" class="udocs-shell hub-packages">

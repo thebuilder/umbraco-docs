@@ -4,38 +4,28 @@
 import { clock, frame, frameLoop, init, surface } from "vgpu";
 import type { Frame, FrameLoopHandle } from "vgpu";
 
-import { createParticleField, type FlowStroke, type LogoPixels } from "./field.js";
+import { particleFieldSteps, type LogoPixels, type ParticleField } from "./field.js";
 import { CENTERED, createHeroScene, type HeroLayout } from "./scene.js";
 
 const INTRO_SECONDS = 3.4;
 // How far the logo turns toward the pointer at most, in radians: sideways, then up and down.
-const MAX_TILT = [0.06, 0.035] as const;
+const MAX_TILT = [0.42, 0.24] as const;
+// How long one logo takes to turn into the next, and how much faster when another is waiting.
+const MORPH_SECONDS = 1.5;
+const MORPH_HURRY = 2.5;
 // How far the eye moves with the pointer at most, in view units: sideways, then up and down. The
 // logo holds still while the star field slides past it, nearer stars further than distant ones.
 const MAX_PAN = [0.32, 0.18] as const;
 const CLEAR = [0, 0, 0, 0] as const;
 // The logo is drawn into a square this many pixels wide before particles are placed on it.
-const RASTER = 256;
+const RASTER = 384;
+// How long building the particles holds the page at a time, in milliseconds.
+const STEP_BUDGET = 6;
 // How much of an anchor's box the logo fills, leaving room for the particles' glow.
 const ANCHOR_FILL = 0.9;
-// Raster pixels between the points read off a flow's path, and the most points read.
-const FLOW_STEP = 3;
-const FLOW_POINTS = 256;
-
-/** A stroke of the logo that flows, as SVG path data in the logo's own coordinates. */
-export interface HeroFlow {
-  /** The stroke's center line, from where the flow starts to where it ends. */
-  path: string;
-  /** The stroke's width, in the same units. */
-  width: number;
-  /** The logo's viewBox size, which the path's coordinates are in. A number means a square. */
-  viewBox: number | readonly [number, number];
-}
-
 export interface HeroParticlesOptions {
   /** URL of the logo to draw; SVG or any image the browser can decode. Cross-origin images need CORS. */
   logo: string;
-  flow?: HeroFlow;
   /** The hero's text; the particles step back behind it. */
   text?: HTMLElement;
   /**
@@ -54,18 +44,24 @@ export interface HeroParticlesOptions {
   onFallback?: () => void;
 }
 
+export interface HeroParticles {
+  /** Turns the logo into another one. Shown again later, a logo comes back without loading. */
+  show(logo: string): void;
+  stop(): void;
+}
+
 /**
- * Starts the particle hero on `canvas` and returns a teardown function. `canvas.dataset.ready` is
+ * Starts the particle hero on `canvas`. `canvas.dataset.ready` is
  * set once a frame is on screen; when the particles can't run, `onFallback` is called instead.
  */
-export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParticlesOptions): () => void {
+export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParticlesOptions): HeroParticles {
   let disposed = false;
   const fallBack = () => {
     if (!disposed) options.onFallback?.();
   };
   if (!("gpu" in navigator)) {
     fallBack();
-    return () => {};
+    return { show() {}, stop() {} };
   }
 
   const area = options.pointerArea ?? canvas.parentElement ?? canvas;
@@ -80,12 +76,37 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
   const cleanups: Array<() => void> = [];
   const onCleanup = (cleanup: () => void) => cleanups.unshift(cleanup);
 
+  // Each logo's particles, built once. The page asks for logos by URL, and only the latest counts.
+  const fields = new Map<string, Promise<ParticleField>>();
+  const fieldFor = (url: string) => {
+    let field = fields.get(url);
+    if (!field) {
+      field = loadField(url);
+      fields.set(url, field);
+    }
+    return field;
+  };
+  let wanted = options.logo;
+  let waiting: ParticleField | undefined;
+  // Reads the logo while the scene starts, and hands it over once there is a scene.
+  let changed = () => {};
+  const show = (url: string) => {
+    if (url === wanted) return;
+    wanted = url;
+    fieldFor(url).then((field) => {
+      if (disposed || wanted !== url) return;
+      waiting = field;
+      changed();
+    // A logo that can't be read leaves the current one in place.
+    }, () => {});
+  };
+
   void (async () => {
     // The hero is decoration: let the page load, paint and settle first, and keep each step of the
     // setup short, so starting the particles never holds up scrolling or the first frames.
     await whenIdle();
     if (disposed) return;
-    const field = await loadField(options).catch(() => undefined);
+    const field = await fieldFor(options.logo).catch(() => undefined);
     if (!field) return fallBack();
     if (disposed) return;
 
@@ -166,6 +187,14 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
       // The settled logo, redrawn only when the size or theme changes.
       const still = () => frame(gpu, render);
       redraw = still;
+      changed = () => {
+        if (!waiting) return;
+        scene.next(waiting);
+        scene.settle();
+        waiting = undefined;
+        still();
+      };
+      changed();
       const resizeObserver = new ResizeObserver(still);
       resizeObserver.observe(canvas);
       onCleanup(() => resizeObserver.disconnect());
@@ -200,6 +229,10 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
 
     const time = clock(gpu);
     let elapsed = 0;
+    // The logo on screen, and the one it's turning into.
+    let current = field;
+    let turning: ParticleField | undefined;
+    let morph = 0;
     const tilt = { x: 0, y: 0 };
     const pan = { x: 0, y: 0 };
     const start = () => frameLoop(gpu, (currentFrame) => {
@@ -220,6 +253,22 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
       const idle = 1 - pointer.active;
       const swayX = Math.sin(elapsed * 0.23);
       const swayY = Math.sin(elapsed * 0.17);
+      if (!turning && waiting) {
+        if (waiting !== current) {
+          turning = waiting;
+          scene.next(turning);
+        }
+        waiting = undefined;
+      }
+      if (turning) {
+        morph += (dt / MORPH_SECONDS) * (waiting ? MORPH_HURRY : 1);
+        if (morph >= 1) {
+          scene.settle();
+          current = turning;
+          turning = undefined;
+          morph = 0;
+        }
+      }
       const tiltX = (across * pointer.active + swayX * 0.5 * idle) * MAX_TILT[0];
       const tiltY = (-up * pointer.active + swayY * 0.5 * idle) * MAX_TILT[1];
       tilt.x += (tiltX - tilt.x) * follow(2);
@@ -233,6 +282,7 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
       scene.look({ dark: dark.value });
       scene.move({
         time: elapsed,
+        morph,
         dt,
         intro: Math.min(elapsed / INTRO_SECONDS, 1),
         pointer: [pointer.x, pointer.y],
@@ -271,10 +321,13 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
     };
   }
 
-  return () => {
-    disposed = true;
-    for (const cleanup of cleanups.splice(0)) cleanup();
-    delete canvas.dataset.ready;
+  return {
+    show,
+    stop() {
+      disposed = true;
+      for (const cleanup of cleanups.splice(0)) cleanup();
+      delete canvas.dataset.ready;
+    },
   };
 }
 
@@ -292,13 +345,13 @@ function nextTask(): Promise<void> {
   return scheduler?.yield ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/** Draws the logo into pixels and samples its flow, then places the particles. */
-async function loadField({ logo, flow }: HeroParticlesOptions) {
+/** Draws the logo into pixels, then places the particles. */
+async function loadField(logo: string): Promise<ParticleField> {
   const { image, viewBox } = await loadLogo(logo);
   await nextTask();
 
   // Fit the logo into the square, keeping its shape.
-  const box = flow ? viewBoxSize(flow.viewBox) : viewBox ?? [image.naturalWidth || 1, image.naturalHeight || 1];
+  const box = viewBox ?? [image.naturalWidth || 1, image.naturalHeight || 1];
   const scale = RASTER / Math.max(box[0], box[1]);
   const offset = [(RASTER - box[0] * scale) / 2, (RASTER - box[1] * scale) / 2] as const;
   const raster = document.createElement("canvas");
@@ -309,10 +362,17 @@ async function loadField({ logo, flow }: HeroParticlesOptions) {
   context.drawImage(image, offset[0], offset[1], box[0] * scale, box[1] * scale);
   // Throws for a cross-origin logo without CORS; the caller leaves the fallback in place.
   const pixels: LogoPixels = context.getImageData(0, 0, RASTER, RASTER);
-  const stroke = flow ? sampleFlow(flow, scale, offset) : undefined;
   await nextTask();
 
-  return createParticleField(pixels, stroke ? { flow: stroke } : {});
+  const steps = particleFieldSteps(pixels);
+  for (;;) {
+    const until = performance.now() + STEP_BUDGET;
+    do {
+      const step = steps.next();
+      if (step.done) return step.value;
+    } while (performance.now() < until);
+    await nextTask();
+  }
 }
 
 /**
@@ -341,35 +401,4 @@ async function loadLogo(url: string): Promise<{ image: HTMLImageElement; viewBox
   const attribute = new DOMParser().parseFromString(source, "image/svg+xml").documentElement.getAttribute("viewBox");
   const [, , width, height] = attribute?.trim().split(/[\s,]+/).map(Number) ?? [];
   return width && height ? { image, viewBox: [width, height] } : { image };
-}
-
-function viewBoxSize(viewBox: HeroFlow["viewBox"]): readonly [number, number] {
-  return typeof viewBox === "number" ? [viewBox, viewBox] : viewBox;
-}
-
-/**
- * Samples the flow's SVG path with the browser's own geometry, in raster pixels. Each point costs
- * a walk along the path, so take one every few pixels: the field resamples the line evenly, and
- * straight chords this short sit well inside a pixel of any curve a logo has.
- */
-function sampleFlow(flow: HeroFlow, scale: number, offset: readonly [number, number]): FlowStroke {
-  const namespace = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(namespace, "svg");
-  const path = document.createElementNS(namespace, "path");
-  path.setAttribute("d", flow.path);
-  svg.append(path);
-  // Path geometry is only measured reliably while the element is in a document.
-  svg.style.cssText = "position:absolute;width:0;height:0;visibility:hidden";
-  document.body.append(svg);
-  try {
-    const length = path.getTotalLength();
-    const count = Math.min(Math.max(Math.ceil((length * scale) / FLOW_STEP), 2), FLOW_POINTS);
-    const points = Array.from({ length: count + 1 }, (_, i) => {
-      const point = path.getPointAtLength((i / count) * length);
-      return [offset[0] + point.x * scale, offset[1] + point.y * scale] as const;
-    });
-    return { points, width: flow.width * scale };
-  } finally {
-    svg.remove();
-  }
 }

@@ -4,7 +4,7 @@
 // output. The shaders ship prepared, so this needs no WGSL loader.
 
 import { compute, draw, effect, sampler, storage, target } from "vgpu";
-import type { Frame, Gpu, Target } from "vgpu";
+import type { Frame, Gpu, StorageBuffer, Target } from "vgpu";
 
 import { SPRITE_FLOATS, type ParticleField } from "./field.js";
 import * as shaders from "./shaders.generated.js";
@@ -16,6 +16,8 @@ export interface HeroMotion {
   intro?: number;
   pointer?: [number, number];
   pointerActive?: number;
+  /** How far the logo has turned into the one passed to `next`, from 0 to 1. */
+  morph?: number;
   /** How far the logo turns, in radians: sideways, then up and down. */
   tilt?: [number, number];
   /** Where the eye moves to; the star field slides past the logo in depth. */
@@ -45,10 +47,12 @@ export interface HeroLayout {
 /** The page hero's layout: the mark fills most of the height, centered. */
 export const CENTERED: HeroLayout = { height: 0.84, offset: [0, -0.02] };
 
-// Screen pixels per logo pixel at which the logo draws all its particles. A smaller logo draws
-// fewer, in proportion to its area, down to MIN_KEEP, so it keeps the same density on screen.
-const FULL_DENSITY_PIXELS = 2;
-const MIN_KEEP = 0.15;
+// The logo's larger side, in screen pixels, at which it draws all its particles. A smaller logo draws
+// fewer, in proportion to its area, down to MIN_KEEP, so it keeps the same density on screen. A
+// larger one brightens them instead, up to MAX_GAIN.
+const FULL_DENSITY_SIZE = 400;
+const MIN_KEEP = 0.12;
+const MAX_GAIN = 1.4;
 
 const HDR = "rgba16float" as const;
 const CLEAR = [0, 0, 0, 0] as const;
@@ -58,10 +62,18 @@ export type HeroScene = ReturnType<typeof createHeroScene>;
 
 /** `output` is a canvas surface, or an offscreen target for a still. */
 export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, layout: HeroLayout = CENTERED) {
-  const particles = storage(gpu, field.particles.byteLength, "read");
-  particles.write(field.particles);
-  const flowPath = storage(gpu, field.flow.byteLength, "read");
-  flowPath.write(field.flow);
+  // One buffer per logo, kept so a logo shown before comes back at once.
+  const uploaded = new Map<ParticleField, StorageBuffer>();
+  const upload = (logo: ParticleField) => {
+    let buffer = uploaded.get(logo);
+    if (!buffer) {
+      buffer = storage(gpu, logo.particles.byteLength, "read");
+      buffer.write(logo.particles);
+      uploaded.set(logo, buffer);
+    }
+    return buffer;
+  };
+  let next = field;
   const motion = storage(gpu, field.count * 16, "read-write");
   motion.write(new Float32Array(field.count * 4));
   const sprites = storage(gpu, field.count * SPRITE_FLOATS * 4, "read-write");
@@ -78,14 +90,14 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
   const simulate = compute(gpu, shaders.simulate, {
     label: "hero-simulate",
     set: {
-      particles,
-      flowPath,
+      particles: upload(field),
+      nextParticles: upload(field),
       motion,
       sprites,
       params: {
-        markCenter: field.center, markOffset: layout.offset, pointer: [0, 0], tilt: [0, 0], pan: [0, 0],
-        aspect: 1, markScale: 1, time: 0, dt: 0, intro: 1, flow: 0.012, dark: 1, pointerActive: 0,
-        pixelRatio: 1, count: field.count, flowSamples: field.flowSamples, keep: 1,
+        markCenter: field.center, nextCenter: field.center, markOffset: layout.offset, pointer: [0, 0], tilt: [0, 0], pan: [0, 0],
+        aspect: 1, markScale: 1, nextScale: 1, morph: 0, time: 0, dt: 0, intro: 1, dark: 1, pointerActive: 0,
+        pixelRatio: 1, count: field.count, keep: 1, gain: 1,
       },
     },
   });
@@ -122,12 +134,22 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
 
   let aspect = 1;
   let pixelRatio = 1;
+  let morph = 0;
+  let shares = [1, 1] as [number, number];
+  // Two logos can differ in size, so what's drawn eases from one's density to the other's.
+  const density = () => {
+    const share = shares[0] + (shares[1] - shares[0]) * morph;
+    return { keep: Math.min(1, Math.max(MIN_KEEP, share)), gain: Math.min(MAX_GAIN, Math.max(1, share)) };
+  };
   // The mark keeps its share of the height, narrowed on portrait screens so it still fits.
   const fit = () => {
-    const markScale = Math.min((2 * layout.height) / field.size[1], (2 * aspect * (layout.width ?? 0.875)) / field.size[0]);
-    const pixels = (markScale * output.size[1]) / 2 / pixelRatio;
-    const keep = Math.min(1, Math.max(MIN_KEEP, (pixels / FULL_DENSITY_PIXELS) ** 2));
-    simulate.set({ params: { aspect, markScale, markOffset: layout.offset, keep } });
+    const scaleOf = ({ size }: ParticleField) => Math.min((2 * layout.height) / size[1], (2 * aspect * (layout.width ?? 0.875)) / size[0]);
+    // How full the logo's own density is at its size here, by its larger side, so a wide logo
+    // counts for as much as a tall one.
+    const shareOf = (logo: ParticleField) =>
+      ((scaleOf(logo) * Math.max(...logo.size) * output.size[1]) / 2 / pixelRatio / FULL_DENSITY_SIZE) ** 2;
+    shares = [shareOf(field), shareOf(next)];
+    simulate.set({ params: { aspect, markScale: scaleOf(field), nextScale: scaleOf(next), markOffset: layout.offset, ...density() } });
   };
 
   return {
@@ -152,8 +174,24 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     },
 
     /** Moves or resizes the mark within the output. */
-    place(next: HeroLayout) {
-      layout = next;
+    place(value: HeroLayout) {
+      layout = value;
+      fit();
+    },
+
+    /** Sets the logo that `move({ morph })` turns this one into. */
+    next(logo: ParticleField) {
+      next = logo;
+      morph = 0;
+      simulate.set({ nextParticles: upload(logo), params: { nextCenter: logo.center, morph: 0 } });
+      fit();
+    },
+
+    /** Makes the next logo the current one, once the change is complete. */
+    settle() {
+      field = next;
+      morph = 0;
+      simulate.set({ particles: upload(field), params: { markCenter: field.center, morph: 0 } });
       fit();
     },
 
@@ -169,7 +207,8 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     },
 
     move(values: HeroMotion) {
-      simulate.set({ params: values });
+      if (values.morph !== undefined) morph = values.morph;
+      simulate.set({ params: { ...values, ...density() } });
     },
 
     look({ dark, text, fadeBottom, textDim }: HeroLook) {

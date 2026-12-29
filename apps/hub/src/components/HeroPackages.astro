@@ -1,0 +1,52 @@
+---
+// The packages as a row of icons in the hero. Pointing at one, focusing it or tapping it turns the
+// hero's logo into that package's and names it below, with a link to its docs.
+import { packageGroups } from "../packages.ts";
+
+const packages = packageGroups.flatMap((group) => group.packages);
+---
+
+<div class="hub-picker" data-hub-picker data-udocs-reveal>
+  <ul class="hub-picker__list" role="list" aria-label="Packages">
+    {packages.map((item) => (
+      <li>
+        <button type="button" class="hub-picker__item" aria-pressed="false" aria-controls={`hero-${item.id}`} data-logo={item.logo}>
+          <img src={item.logo} width="28" height="28" alt={item.name} />
+        </button>
+      </li>
+    ))}
+  </ul>
+  {/* All in one grid cell, so the hero keeps its height whichever one shows. */}
+  <div class="hub-picker__details" aria-live="polite">
+    <p data-active>Pick a package to see what it does.</p>
+    {packages.map((item) => (
+      <p id={`hero-${item.id}`}><a href={item.links.docs}>{item.name}</a><br />{item.summary}</p>
+    ))}
+  </div>
+</div>
+
+<script>
+  const picker = document.querySelector<HTMLElement>("[data-hub-picker]");
+  const particles = document.querySelector<HTMLElement>("[data-udocs-particles]");
+  const buttons = [...(picker?.querySelectorAll<HTMLButtonElement>(".hub-picker__item") ?? [])];
+
+  const pick = (button: HTMLButtonElement) => {
+    if (button.getAttribute("aria-pressed") === "true") return;
+    for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));
+    for (const details of picker!.querySelectorAll(".hub-picker__details > p")) {
+      details.toggleAttribute("data-active", details.id === button.getAttribute("aria-controls"));
+    }
+    if (particles) particles.dataset.logo = button.dataset.logo;
+  };
+
+  for (const button of buttons) {
+    let resting: ReturnType<typeof setTimeout> | undefined;
+    // A pointer only crossing the row on its way somewhere else doesn't pick everything it passes.
+    button.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse") resting = setTimeout(pick, 90, button);
+    });
+    button.addEventListener("pointerleave", () => clearTimeout(resting));
+    button.addEventListener("focus", () => { if (button.matches(":focus-visible")) pick(button); });
+    button.addEventListener("click", () => pick(button));
+  }
+</script>
