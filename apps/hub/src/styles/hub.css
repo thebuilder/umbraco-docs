@@ -46,30 +46,17 @@
 body { margin: 0; background: var(--hub-background); color: var(--hub-foreground); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; }
 
-.hub-button {
-  gap: 0.5rem;
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding-inline: 1.15rem;
-  border: 1px solid var(--udocs-border);
-  border-radius: var(--udocs-radius);
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-color 180ms ease, background-color 180ms ease;
-}
-/* Frosted, so it stays legible over the particles; the shared styles blur what's behind it. */
-.hub-button--secondary { background: color-mix(in oklab, var(--hub-background) 55%, transparent); color: var(--udocs-foreground); }
-.hub-button--secondary:hover { border-color: color-mix(in oklab, var(--udocs-accent) 45%, var(--udocs-border)); }
-.hub-button:focus-visible { outline: 2px solid var(--udocs-accent); outline-offset: 3px; }
-
-/* A taller hero gives the particles room; the content stays centered in it. */
-.hub .udocs-hero { display: grid; align-content: center; min-height: min(46rem, 92svh); }
+/* Room for the particles, but short enough that the first packages show without scrolling. */
+.hub .udocs-hero { display: grid; align-content: center; min-height: min(36rem, 68svh); padding-block: 3.5rem; }
 /* The hero text arrives as the particles start to gather into the mark, not before. */
 .hub .udocs-hero__inner { --udocs-reveal-offset: 300ms; }
 
-.hub-packages { margin-block: clamp(3rem, 7vw, 5rem) clamp(4rem, 9vw, 7rem); }
+.hub-packages { display: grid; gap: clamp(3rem, 6vw, 4.5rem); margin-block: clamp(1.5rem, 3vw, 2.5rem) clamp(4rem, 9vw, 7rem); }
+.hub-packages .udocs-section-heading { margin-bottom: 1.5rem; }
+.hub-packages .udocs-section-heading h2 { margin: 0; font-size: clamp(1.4rem, 2.6vw, 1.75rem); }
 .hub-packages__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+/* Four cards fill two rows of two instead of leaving one alone on a second row. */
+@media (width >= 64rem) { .hub-packages__list--pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hub-packages__list > li { min-width: 0; }
 
 .hub-package {
@@ -88,7 +75,7 @@ img { max-width: 100%; }
 .hub-package:focus-within { border-color: var(--udocs-accent); }
 .hub-package__header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem; }
 .hub-package__header img { width: 3rem; height: 3rem; object-fit: contain; }
-.hub-package h3 { margin: 0; font-size: 1.125rem; font-weight: 750; line-height: 1.25; }
+.hub-package h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
 .hub-package__link { color: var(--udocs-foreground); text-decoration: none; }
 /* The title link covers the card, so the card shows its focus ring. */
 .hub-package__link:focus-visible { outline: none; }
@@ -127,7 +114,7 @@ img { max-width: 100%; }
 }
 
 .hub-footer { border-top: 1px solid var(--hub-border); color: var(--hub-muted-foreground); font-size: 0.875rem; }
-.hub-footer p { margin: 0; padding-block: 2rem; }
+.hub-footer p { margin-block: 0; padding-block: 2rem; }
 .hub-footer a { color: inherit; }
 .hub-footer a:hover { color: var(--hub-foreground); }
 
@@ -154,5 +141,5 @@ img { max-width: 100%; }
 .hub-theme-toggle[aria-pressed="true"] [data-icon="sun"] { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hub-button, .hub-package, .hub-theme-toggle { transition: none; }
+  .hub-package, .hub-theme-toggle { transition: none; }
 }

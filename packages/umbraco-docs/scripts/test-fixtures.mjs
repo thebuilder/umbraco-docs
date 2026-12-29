@@ -30,6 +30,12 @@ for (const directory of directories) {
   // Only this fixture opts into the particle hero; the others prove a site without vgpu still builds.
   if (directory.endsWith("2.2.7")) {
     assert.match(html, /data-udocs-particles/);
+    // GitHub is a small link in the hero, and both the related packages and the footer lead to the hub.
+    assert.match(html, /class="udocs-hero__github" href="https:\/\/github\.com\/thebuilder\/fixture"/);
+    assert.equal(html.match(/href="https:\/\/umbraco\.thebuilder\.dk\/"/g)?.length, 2);
+    const footer = html.slice(html.indexOf('class="udocs-footer"'));
+    assert.match(footer, />NuGet<[\s\S]*>Marketplace</);
+    assert.doesNotMatch(footer, />npm</);
     // pageflock() puts Pageflock's script, with the site's ID, in the page head.
     const head = html.slice(0, html.indexOf("</head>"));
     assert.match(head, /<script[^>]*src="https:\/\/e\.pageflock\.com\/s\.auto\.js"[^>]*>/);

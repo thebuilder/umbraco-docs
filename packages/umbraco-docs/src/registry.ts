@@ -1,7 +1,10 @@
 import { validateUmbracoPackage, type UmbracoPackage } from "./package.js";
 import { isRecord } from "./validation.js";
 
-export const DEFAULT_REGISTRY_URL = "https://umbraco.thebuilder.dk/packages.json";
+/** The hub, which lists every package. */
+export const HUB_URL = "https://umbraco.thebuilder.dk/";
+
+export const DEFAULT_REGISTRY_URL = `${HUB_URL}packages.json`;
 
 export interface LoadUmbracoPackagesOptions {
   /** Registry to read. Defaults to the package hub. */

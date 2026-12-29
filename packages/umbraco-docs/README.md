@@ -46,9 +46,9 @@ import { InstallCommand, LandingHero, LandingRoot } from "@thebuilder/umbraco-do
 </LandingRoot>
 ```
 
-`logo`, `description` and `compatibility` are optional. Pass `compatibility` from the package's manifest rather than writing the line by hand: the hero words it the same way on every site, so `{ umbraco: ">=17.1 <19" }` reads "Umbraco CMS 17.1 through 18.x" under the install command. It leaves out .NET, since each Umbraco major already requires its own. `formatUmbracoVersions` returns the same line for use elsewhere, such as the hub's package cards. There is no eyebrow: the family doesn't put small text labels above headings, so start with the title. A hero can also draw its own background, such as a canvas, through the `background` slot, which renders behind the glow and the content.
+`logo`, `description` and `compatibility` are optional. Pass `compatibility` from the package's manifest rather than writing the line by hand: the hero words it the same way on every site, so `{ umbraco: ">=17.1 <19" }` reads "Umbraco CMS 17.1 through 18.x" under the install command. It leaves out .NET, since each Umbraco major already requires its own. `formatUmbracoVersions` returns the same line for use elsewhere, such as the hub's package cards. `github` adds a small GitHub link after it, on the same line, so the action buttons can be about using the package. There is no eyebrow: the family doesn't put small text labels above headings, so start with the title. A hero can also draw its own background, such as a canvas, through the `background` slot, which renders behind the glow and the content.
 
-`layout="split"` puts the text on the left, left-aligned, and the logo large on the right, as on the social cards. Below 56rem the logo sits above the text, smaller, with the text centered under it. Below 36rem, in either layout, the action buttons share the full width of the text in equal parts and the install command spans the same width, so every site's hero lines up the same way on a phone. The default, `centered`, stacks a small logo and the text in the middle. Give a split hero a `logo` or a `HeroParticles` background to fill that column. Content in the default slot, such as a `ScreenshotFrame`, goes below either layout at full width.
+`layout="split"` puts the text on the left, left-aligned, and the logo large on the right, as on the social cards. Below 56rem the logo sits above the text, smaller, with the text centered under it. Below 36rem, in either layout, two or more action buttons share the full width of the text in equal parts, a single one keeps its own size, and the install command spans the same width, so every site's hero lines up the same way on a phone. The default, `centered`, stacks a small logo and the text in the middle. Give a split hero a `logo` or a `HeroParticles` background to fill that column. Content in the default slot, such as a `ScreenshotFrame`, goes below either layout at full width.
 
 Elements that come into view together reveal one after another, 60ms apart. To hold reveals back, for example until a background intro gets going, set `--udocs-reveal-offset` on a container, such as `.udocs-hero__inner { --udocs-reveal-offset: 300ms; }`.
 
@@ -132,7 +132,7 @@ For a still of the same scene, such as a social card backdrop, `@thebuilder/umbr
 
 ## Related packages
 
-`loadUmbracoPackages()` reads the package list published at [umbraco.thebuilder.dk/packages.json](https://umbraco.thebuilder.dk/packages.json) during the build, so every docs site shows the current set of packages without keeping its own copy. Pass the result to `EcosystemSection`, which leaves out the current package.
+`loadUmbracoPackages()` reads the package list published at [umbraco.thebuilder.dk/packages.json](https://umbraco.thebuilder.dk/packages.json) during the build, so every docs site shows the current set of packages without keeping its own copy. Pass the result to `EcosystemSection`, which shows three packages related to the current one and links to the hub for the rest.
 
 ```astro
 ---
@@ -146,6 +146,14 @@ const packages = await loadUmbracoPackages();
 ```
 
 A build never fails because the hub can't be reached. The loader logs a warning and returns `fallback` (an empty list by default, which hides the section), and it skips any entry that fails validation. Options: `url`, `fallback`, and `timeoutMs` (10 seconds by default).
+
+Which packages it shows comes from `related` on the current package's entry in the hub's list, in that order. If that names fewer than three, packages that share a category fill the gap, then the rest of the list. Set `limit` to show more or fewer.
+
+`LandingFooter` is the footer every docs site's landing page uses. It takes the package's manifest and links to whatever the manifest has, plus the hub:
+
+```astro
+<LandingFooter slot="footer" package={packageManifest} />
+```
 
 Package logos can be a public-root path like `/logo.svg` or an absolute https URL, as the hub uses.
 
