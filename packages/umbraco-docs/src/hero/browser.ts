@@ -10,9 +10,9 @@ import { CENTERED, createHeroScene, type HeroLayout } from "./scene.js";
 const INTRO_SECONDS = 3.4;
 // How far the logo turns toward the pointer at most, in radians: sideways, then up and down.
 const MAX_TILT = [0.42, 0.24] as const;
-// How long one logo takes to turn into the next, and how much faster when another is waiting.
-const MORPH_SECONDS = 1.5;
-const MORPH_HURRY = 2.5;
+// How long each logo stays, and how long it takes to turn into the next.
+const HOLD_SECONDS = 3.5;
+const MORPH_SECONDS = 1.8;
 // How far the eye moves with the pointer at most, in view units: sideways, then up and down. The
 // logo holds still while the star field slides past it, nearer stars further than distant ones.
 const MAX_PAN = [0.32, 0.18] as const;
@@ -26,6 +26,8 @@ const ANCHOR_FILL = 0.9;
 export interface HeroParticlesOptions {
   /** URL of the logo to draw; SVG or any image the browser can decode. Cross-origin images need CORS. */
   logo: string;
+  /** More logos. The first one turns into each of these in order, then back, for as long as the hero is in view. */
+  turnsInto?: readonly string[];
   /** The hero's text; the particles step back behind it. */
   text?: HTMLElement;
   /**
@@ -44,24 +46,18 @@ export interface HeroParticlesOptions {
   onFallback?: () => void;
 }
 
-export interface HeroParticles {
-  /** Turns the logo into another one. Shown again later, a logo comes back without loading. */
-  show(logo: string): void;
-  stop(): void;
-}
-
 /**
  * Starts the particle hero on `canvas`. `canvas.dataset.ready` is
  * set once a frame is on screen; when the particles can't run, `onFallback` is called instead.
  */
-export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParticlesOptions): HeroParticles {
+export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParticlesOptions): () => void {
   let disposed = false;
   const fallBack = () => {
     if (!disposed) options.onFallback?.();
   };
   if (!("gpu" in navigator)) {
     fallBack();
-    return { show() {}, stop() {} };
+    return () => {};
   }
 
   const area = options.pointerArea ?? canvas.parentElement ?? canvas;
@@ -76,37 +72,12 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
   const cleanups: Array<() => void> = [];
   const onCleanup = (cleanup: () => void) => cleanups.unshift(cleanup);
 
-  // Each logo's particles, built once. The page asks for logos by URL, and only the latest counts.
-  const fields = new Map<string, Promise<ParticleField>>();
-  const fieldFor = (url: string) => {
-    let field = fields.get(url);
-    if (!field) {
-      field = loadField(url);
-      fields.set(url, field);
-    }
-    return field;
-  };
-  let wanted = options.logo;
-  let waiting: ParticleField | undefined;
-  // Reads the logo while the scene starts, and hands it over once there is a scene.
-  let changed = () => {};
-  const show = (url: string) => {
-    if (url === wanted) return;
-    wanted = url;
-    fieldFor(url).then((field) => {
-      if (disposed || wanted !== url) return;
-      waiting = field;
-      changed();
-    // A logo that can't be read leaves the current one in place.
-    }, () => {});
-  };
-
   void (async () => {
     // The hero is decoration: let the page load, paint and settle first, and keep each step of the
     // setup short, so starting the particles never holds up scrolling or the first frames.
     await whenIdle();
     if (disposed) return;
-    const field = await fieldFor(options.logo).catch(() => undefined);
+    const field = await loadField(options.logo).catch(() => undefined);
     if (!field) return fallBack();
     if (disposed) return;
 
@@ -187,14 +158,6 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
       // The settled logo, redrawn only when the size or theme changes.
       const still = () => frame(gpu, render);
       redraw = still;
-      changed = () => {
-        if (!waiting) return;
-        scene.next(waiting);
-        scene.settle();
-        waiting = undefined;
-        still();
-      };
-      changed();
       const resizeObserver = new ResizeObserver(still);
       resizeObserver.observe(canvas);
       onCleanup(() => resizeObserver.disconnect());
@@ -229,10 +192,21 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
 
     const time = clock(gpu);
     let elapsed = 0;
-    // The logo on screen, and the one it's turning into.
-    let current = field;
-    let turning: ParticleField | undefined;
+    // The logos take turns. The next one is read while the current one shows, and only then, so no
+    // more than one waits in memory. One that can't be read is skipped.
+    const logos = [options.logo, ...(options.turnsInto ?? [])];
+    let turn = 0;
+    let waiting: ParticleField | undefined;
+    const readNext = async () => {
+      for (let tries = 1; tries < logos.length && !waiting && !disposed; tries++) {
+        turn = (turn + 1) % logos.length;
+        waiting = await loadField(logos[turn]!).catch(() => undefined);
+      }
+    };
+    let turning = false;
+    let changesAt = INTRO_SECONDS + HOLD_SECONDS;
     let morph = 0;
+    void readNext();
     const tilt = { x: 0, y: 0 };
     const pan = { x: 0, y: 0 };
     const start = () => frameLoop(gpu, (currentFrame) => {
@@ -253,20 +227,19 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
       const idle = 1 - pointer.active;
       const swayX = Math.sin(elapsed * 0.23);
       const swayY = Math.sin(elapsed * 0.17);
-      if (!turning && waiting) {
-        if (waiting !== current) {
-          turning = waiting;
-          scene.next(turning);
-        }
+      if (!turning && waiting && elapsed >= changesAt) {
+        scene.next(waiting);
         waiting = undefined;
+        turning = true;
       }
       if (turning) {
-        morph += (dt / MORPH_SECONDS) * (waiting ? MORPH_HURRY : 1);
+        morph += dt / MORPH_SECONDS;
         if (morph >= 1) {
           scene.settle();
-          current = turning;
-          turning = undefined;
+          turning = false;
           morph = 0;
+          changesAt = elapsed + HOLD_SECONDS;
+          void readNext();
         }
       }
       const tiltX = (across * pointer.active + swayX * 0.5 * idle) * MAX_TILT[0];
@@ -321,13 +294,10 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
     };
   }
 
-  return {
-    show,
-    stop() {
-      disposed = true;
-      for (const cleanup of cleanups.splice(0)) cleanup();
-      delete canvas.dataset.ready;
-    },
+  return () => {
+    disposed = true;
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    delete canvas.dataset.ready;
   };
 }
 

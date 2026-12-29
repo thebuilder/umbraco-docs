@@ -62,17 +62,11 @@ export type HeroScene = ReturnType<typeof createHeroScene>;
 
 /** `output` is a canvas surface, or an offscreen target for a still. */
 export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, layout: HeroLayout = CENTERED) {
-  // One buffer per logo, kept so a logo shown before comes back at once.
-  const uploaded = new Map<ParticleField, StorageBuffer>();
-  const upload = (logo: ParticleField) => {
-    let buffer = uploaded.get(logo);
-    if (!buffer) {
-      buffer = storage(gpu, logo.particles.byteLength, "read");
-      buffer.write(logo.particles);
-      uploaded.set(logo, buffer);
-    }
-    return buffer;
-  };
+  // Two buffers take turns: one holds the logo on screen, the other the one it turns into. So going
+  // through many logos needs no more memory than two.
+  const bytes = field.particles.byteLength;
+  const shown = [storage(gpu, bytes, "read"), storage(gpu, bytes, "read")] as [StorageBuffer, StorageBuffer];
+  for (const buffer of shown) buffer.write(field.particles);
   let next = field;
   const motion = storage(gpu, field.count * 16, "read-write");
   motion.write(new Float32Array(field.count * 4));
@@ -90,8 +84,8 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
   const simulate = compute(gpu, shaders.simulate, {
     label: "hero-simulate",
     set: {
-      particles: upload(field),
-      nextParticles: upload(field),
+      particles: shown[0],
+      nextParticles: shown[1],
       motion,
       sprites,
       params: {
@@ -183,15 +177,17 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     next(logo: ParticleField) {
       next = logo;
       morph = 0;
-      simulate.set({ nextParticles: upload(logo), params: { nextCenter: logo.center, morph: 0 } });
+      shown[1].write(logo.particles);
+      simulate.set({ params: { nextCenter: logo.center, morph: 0 } });
       fit();
     },
 
     /** Makes the next logo the current one, once the change is complete. */
     settle() {
       field = next;
+      shown.reverse();
       morph = 0;
-      simulate.set({ particles: upload(field), params: { markCenter: field.center, morph: 0 } });
+      simulate.set({ particles: shown[0], nextParticles: shown[1], params: { markCenter: field.center, morph: 0 } });
       fit();
     },
 
