@@ -1,5 +1,5 @@
 ---
-// Blume's search button with a GitHub link after it. headerGithub() puts this in the place of Blume's
+// Blume's search button with a GitHub link after it. docsHeader() puts this in the place of Blume's
 // own Search, since the header has no slot of its own for a repository link.
 import Search from "blume/components/layout/Search.astro";
 import data from "blume:data";
@@ -24,10 +24,11 @@ const { repoUrl } = data.config;
 )}
 
 <style is:global>
-  /* The extra icon takes room from the site's name on a phone. The icon buttons have padding of their
-     own, so close the gaps around them and "Delivery API Inspector" still fits at 390px. */
+  /* The extra icon takes room from the site's name on a phone. Leave the logo out there, and the gaps
+     around the icon buttons, which have padding of their own, so "Delivery API Inspector" fits at 360px. */
   @media (width < 40rem) {
     [data-blume-header]:has([data-udocs-header-github]),
     [data-blume-header] div:has(> [data-udocs-header-github]) { gap: 0; }
+    [data-blume-header]:has([data-udocs-header-github]) a:has(> .truncate) > :is(img, [aria-hidden="true"]) { display: none; }
   }
 </style>

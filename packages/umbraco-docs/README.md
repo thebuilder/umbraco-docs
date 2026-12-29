@@ -81,21 +81,24 @@ export default defineConfig({
 });
 ```
 
-## GitHub in the header
+## The header
 
-Blume 2 links the repository only in its footer. `headerGithub()` adds a GitHub icon to the header of every page, landing page included, next to search. It links to the repository set as `github` in `blume.config.ts`, so the hero doesn't need a link of its own:
+`docsHeader()` makes the header the same on the landing page and the docs pages, which Blume 2 doesn't do by itself:
+
+- A GitHub icon next to search, linking to the repository set as `github` in `blume.config.ts`, so the hero doesn't need a link of its own.
+- The docs pages in the landing page's menu on small screens, where Blume only lists the tabs.
 
 ```ts
-import { headerGithub } from "@thebuilder/umbraco-docs/header";
+import { docsHeader } from "@thebuilder/umbraco-docs/header";
 import { defineConfig } from "blume";
 
 export default defineConfig({
   github: { owner: "thebuilder", repo: "example" },
-  integrations: [headerGithub()],
+  integrations: [docsHeader()],
 });
 ```
 
-It needs Blume 2, and search to be on.
+It needs Blume 2, and the GitHub icon needs search to be on. On phones it also leaves the logo out of the header, so the site's name has room.
 
 ## Dark mode on a slow first visit
 

@@ -1,39 +1,43 @@
 import { fileURLToPath } from "node:url";
 
-const HEADER = /[\\/]blume[\\/]src[\\/]components[\\/]layout[\\/]Header\.astro(?:\?|$)/;
-const SEARCH = "./Search.astro";
+/** The Blume components to replace, by the layout that imports them. */
+const REPLACEMENTS = [
+  { layout: /[\\/]blume[\\/]src[\\/]components[\\/]layout[\\/]Header\.astro(?:\?|$)/, source: "./Search.astro", component: "HeaderSearch.astro" },
+  { layout: /[\\/]blume[\\/]src[\\/]components[\\/]layout[\\/]PageLayout\.astro(?:\?|$)/, source: "./DrawerSwitchers.astro", component: "LandingDrawer.astro" },
+];
 
 interface SetupOptions {
   updateConfig: (config: { vite: { plugins: object[] } }) => unknown;
 }
 
 /**
- * Puts a GitHub icon in the header of every page, next to search, linking to the repository set as
- * `github` in `blume.config.ts`. Add it to `integrations` there:
+ * Makes the header the same on every page of a docs site. Add it to `integrations` in `blume.config.ts`:
  *
  * ```ts
- * import { headerGithub } from "@thebuilder/umbraco-docs/header";
+ * import { docsHeader } from "@thebuilder/umbraco-docs/header";
  *
- * export default defineConfig({ integrations: [headerGithub()] });
+ * export default defineConfig({ integrations: [docsHeader()] });
  * ```
  *
- * Blume 2 only links the repository in its footer. Its `Search` slot override would do for the docs
- * pages, but not for a landing page, since `PageLayout` takes no overrides. So this swaps the search
- * component where Blume's header imports it, which covers both.
+ * It puts a GitHub icon next to search, linking to the repository set as `github`, and lists the docs
+ * pages in a landing page's menu, as the docs pages' own menu does.
+ *
+ * Blume 2 has neither, and its slot overrides don't reach a landing page, since `PageLayout` takes
+ * none. So this swaps the components where Blume's own layouts import them.
  */
-export const headerGithub = () => ({
-  name: "udocs-header-github",
+export const docsHeader = () => ({
+  name: "udocs-header",
   hooks: {
     "astro:config:setup": ({ updateConfig }: SetupOptions): void => {
       updateConfig({
         vite: {
           plugins: [
             {
-              name: "udocs-header-github",
+              name: "udocs-header",
               enforce: "pre",
               resolveId(source: string, importer?: string): string | undefined {
-                if (source !== SEARCH || !importer || !HEADER.test(importer)) return undefined;
-                return fileURLToPath(new URL("../components/HeaderSearch.astro", import.meta.url));
+                const match = importer && REPLACEMENTS.find((replacement) => replacement.source === source && replacement.layout.test(importer));
+                return match ? fileURLToPath(new URL(`../components/${match.component}`, import.meta.url)) : undefined;
               },
             },
           ],
