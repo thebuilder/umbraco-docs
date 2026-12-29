@@ -2,8 +2,12 @@
 
 @layer udocs.tokens {
   :where([data-udocs-root], .udocs-footer) {
-    --udocs-accent: var(--blume-accent, #7557e8);
-    --udocs-gradient: linear-gradient(105deg, #60a5fa, #a78bfa 52%, #f472b6);
+    --udocs-accent: var(--blume-accent, #9a3fb8);
+    /* The family colors, also for a site's own CSS. */
+    --udocs-indigo: #5468e8;
+    --udocs-violet: #9657d2;
+    --udocs-magenta: #d452a8;
+    --udocs-gradient: linear-gradient(105deg, var(--udocs-indigo), var(--udocs-violet) 52%, var(--udocs-magenta));
     --udocs-border: var(--blume-border, #d4d4d8);
     --udocs-muted: var(--blume-muted, #f4f4f5);
     --udocs-muted-foreground: var(--blume-muted-foreground, #52525b);

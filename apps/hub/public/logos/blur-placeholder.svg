@@ -8,13 +8,13 @@
     </filter>
   </defs>
   <g opacity=".42" filter="url(#tile-glow)">
-    <rect x="20" y="84" width="92" height="116" rx="28" fill="#60a5fa"/>
-    <rect x="82" y="48" width="92" height="152" rx="28" fill="#9b83ec"/>
-    <rect x="144" y="84" width="92" height="116" rx="28" fill="#ed63ad"/>
+    <rect x="20" y="84" width="92" height="116" rx="28" fill="#5468e8"/>
+    <rect x="82" y="48" width="92" height="152" rx="28" fill="#9657d2"/>
+    <rect x="144" y="84" width="92" height="116" rx="28" fill="#d452a8"/>
   </g>
-  <rect x="20" y="84" width="92" height="116" rx="28" fill="#60a5fa" opacity=".92"/>
-  <rect x="82" y="48" width="92" height="152" rx="28" fill="#9b83ec" opacity=".92"/>
-  <rect x="144" y="84" width="92" height="116" rx="28" fill="#ed63ad" opacity=".92"/>
+  <rect x="20" y="84" width="92" height="116" rx="28" fill="#5468e8" opacity=".92"/>
+  <rect x="82" y="48" width="92" height="152" rx="28" fill="#9657d2" opacity=".92"/>
+  <rect x="144" y="84" width="92" height="116" rx="28" fill="#d452a8" opacity=".92"/>
   <circle cx="128" cy="128" r="38" fill="#fff" opacity=".58" filter="url(#placeholder-glow)"/>
   <circle cx="128" cy="128" r="20" fill="#fff" opacity=".72"/>
 </svg>
