@@ -7,7 +7,7 @@
   --hub-muted-foreground: oklch(53% 0 0);
   --hub-border: oklch(88% 0.006 260 / 0.72);
   /* The docs family's shared accent, DOCS_ACCENT in @thebuilder/umbraco-docs. */
-  --hub-accent: #7557e8;
+  --hub-accent: #9a3fb8;
 }
 
 /* Dark follows the system unless the theme toggle pinned a choice in data-theme. */
@@ -19,7 +19,7 @@
     --hub-muted: oklch(16% 0 0);
     --hub-muted-foreground: oklch(68% 0 0);
     --hub-border: oklch(24% 0 0 / 0.8);
-    --hub-accent: #a78bfa;
+    --hub-accent: #d794ee;
   }
 }
 
@@ -30,7 +30,7 @@
   --hub-muted: oklch(16% 0 0);
   --hub-muted-foreground: oklch(68% 0 0);
   --hub-border: oklch(24% 0 0 / 0.8);
-  --hub-accent: #a78bfa;
+  --hub-accent: #d794ee;
 }
 
 /* The shared landing styles read their tokens from the root they render in. */

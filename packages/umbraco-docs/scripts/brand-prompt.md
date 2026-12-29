@@ -3,7 +3,7 @@
 Create a compact, vector-friendly product mark for `@thebuilder/umbraco-docs`.
 
 - Represent reusable documentation building blocks as three offset document panels.
-- Use the shared TheBuilder family palette: blue `#60a5fa`, purple `#a78bfa`, and pink `#f472b6`.
+- Use the shared TheBuilder family palette: indigo `#5468e8`, violet `#9657d2`, and magenta `#d452a8`.
 - Keep the geometry simple, balanced, and legible at favicon size.
 - Use softly rounded corners consistent with the related Web Analytics and Blur Placeholder package identities.
 - The standalone mark must have a transparent background.

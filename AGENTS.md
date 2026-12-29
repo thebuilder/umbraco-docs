@@ -17,8 +17,8 @@ busier or more "modern", cut it. Source: [LLM UI Smells](https://gist.github.com
   behind a toggle. Never a bare number without context.
 - Badges and status pills are for states that need attention (failed, disconnected, syncing).
   Don't show one for the normal state, and only animate one while work is running.
-- One accent colour for actions: the family violet (`DOCS_ACCENT` in `@thebuilder/umbraco-docs`).
-  Links that navigate use it; secondary actions stay grey until hover. The blue-violet-pink gradient
+- One accent colour for actions: the family plum (`DOCS_ACCENT` in `@thebuilder/umbraco-docs`).
+  Links that navigate use it; secondary actions stay grey until hover. The indigo-violet-magenta gradient
   belongs to the logos and the line above section headings. Don't add other gradients, glows or
   background blobs to decorate a page.
 - Separate content with spacing, type and dividers, not cards inside cards.

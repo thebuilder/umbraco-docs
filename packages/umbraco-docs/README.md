@@ -54,7 +54,7 @@ Elements that come into view together reveal one after another, 60ms apart. To h
 
 ## Shared theme
 
-Every package docs site uses the same Blume theme, so they look like one family: the violet accent from the middle of the family gradient, and Inter Tight headings. Spread `docsTheme` into `theme` in `blume.config.ts`, before any site-specific settings, instead of setting an accent of your own:
+Every package docs site uses the same Blume theme, so they look like one family: the plum accent from the middle of the family gradient, and Inter Tight headings. Spread `docsTheme` into `theme` in `blume.config.ts`, before any site-specific settings, instead of setting an accent of your own:
 
 ```ts
 import { docsTheme } from "@thebuilder/umbraco-docs";
@@ -65,7 +65,7 @@ export default defineConfig({
 });
 ```
 
-The accent has a shade per color mode, `#7557e8` in light and `#a78bfa` in dark, and each meets WCAG AA as link text and with its button label, which Blume picks: white in light, dark in dark. It needs Blume 2. `DOCS_ACCENT` exports the two shades for other uses, such as the hub's own CSS.
+The accent has a shade per color mode, `#9a3fb8` in light and `#d794ee` in dark, and each meets WCAG AA as link text and with its button label, which Blume picks: white in light, dark in dark. It needs Blume 2. `DOCS_ACCENT` exports the two shades for other uses, such as the hub's own CSS.
 
 ## Analytics
 

@@ -6,9 +6,9 @@
     <path id="cursor" d="M140 192H208"/>
   </defs>
   <g fill="none" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" opacity=".42" filter="url(#glow)">
-    <use href="#chevron" stroke="#60a5fa"/><use href="#cursor" stroke="#ed63ad"/>
+    <use href="#chevron" stroke="#5468e8"/><use href="#cursor" stroke="#d452a8"/>
   </g>
   <g fill="none" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" opacity=".92">
-    <use href="#chevron" stroke="#60a5fa"/><use href="#cursor" stroke="#ed63ad"/>
+    <use href="#chevron" stroke="#5468e8"/><use href="#cursor" stroke="#d452a8"/>
   </g>
 </svg>
