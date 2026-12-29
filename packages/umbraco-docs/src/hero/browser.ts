@@ -20,9 +20,6 @@ const MAX_TIP = 0.9;
 const SCROLL_SPIN = 0.0035;
 // A press that moves less than this many pixels is a tap, which sends out a shock wave.
 const TAP_DISTANCE = 8;
-// Radians a second the galaxy turns by itself, and the share of the logo's own turn it follows.
-const GALAXY_SPEED = 0.03;
-const GALAXY_DRAG = 0.22;
 // How far the eye moves with the pointer at most, in view units: sideways, then up and down. The
 // logo holds still while the star field slides past it, nearer stars further than distant ones.
 const MAX_PAN = [0.32, 0.18] as const;
@@ -315,8 +312,6 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
         pointer: [pointer.x, pointer.y],
         pointerActive: pointer.active,
         tilt: [tilt.x + spin.x, tilt.y + spin.y],
-        galaxyTurn: elapsed * GALAXY_SPEED + spin.x * GALAXY_DRAG,
-        lean: [tilt.x * 0.18, tilt.y * 0.4 + spin.y * 0.3],
         pulse: [pulse.x, pulse.y, pulse.age, pulse.strength],
         pan: [pan.x, pan.y],
       });

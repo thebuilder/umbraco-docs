@@ -24,8 +24,9 @@ const COVER = 6.0;
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var bloomNear: texture_2d<f32>;
 @group(0) @binding(2) var bloomFar: texture_2d<f32>;
-@group(0) @binding(3) var samp: sampler;
-@group(0) @binding(4) var<uniform> params: Params;
+@group(0) @binding(3) var haze: texture_2d<f32>;
+@group(0) @binding(4) var samp: sampler;
+@group(0) @binding(5) var<uniform> params: Params;
 
 fn boxMask(uv: vec2f, lo: vec2f, hi: vec2f, feather: f32) -> f32 {
   let inside = smoothstep(lo - feather, lo + feather, uv) * (1.0 - smoothstep(hi - feather, hi + feather, uv));
@@ -36,6 +37,7 @@ fn boxMask(uv: vec2f, lo: vec2f, hi: vec2f, feather: f32) -> f32 {
   let drawn = textureSampleLevel(scene, samp, uv, 0.0);
   let glow = textureSampleLevel(bloomNear, samp, uv, 0.0).rgb * 0.55 + textureSampleLevel(bloomFar, samp, uv, 0.0).rgb * 0.8;
   var light = (drawn.rgb + glow * params.bloom) * params.exposure;
+  light += textureSampleLevel(haze, samp, uv, 0.0).rgb;
   // Overlapping hues add up toward lavender; push them back apart so the gradient stays vivid.
   let grey = dot(light, vec3f(0.2126, 0.7152, 0.0722));
   light = max(mix(vec3f(grey), light, 1.35), vec3f(0.0));

@@ -1,7 +1,7 @@
 // The GPU half of the particle hero, shared by the page (browser.ts) and anything that renders it
 // offscreen, such as an Open Graph backdrop. Each frame runs simulate (compute) → particles
-// (additive points into an HDR target) → bloom (half and quarter resolution) → composite into the
-// output. The shaders ship prepared, so this needs no WGSL loader.
+// (additive points into an HDR target) → bloom (half and quarter resolution) → haze (quarter
+// resolution) → composite into the output. The shaders ship prepared, so this needs no WGSL loader.
 
 import { compute, draw, effect, sampler, storage, target } from "vgpu";
 import type { Frame, Gpu, Target } from "vgpu";
@@ -18,9 +18,6 @@ export interface HeroMotion {
   pointerActive?: number;
   /** How far the logo turns, in radians: sideways, then up and down. Any angle works. */
   tilt?: [number, number];
-  /** How far the galaxy has turned, and how its disc leans, in radians. */
-  galaxyTurn?: number;
-  lean?: [number, number];
   /** A tap's shock wave: where it started, how many seconds ago, and how strong it is. */
   pulse?: [number, number, number, number];
   /** Where the eye moves to; the star field slides past the logo in depth. */
@@ -54,13 +51,8 @@ export const CENTERED: HeroLayout = { height: 0.84, offset: [0, -0.02] };
 // fewer, in proportion to its area, down to MIN_KEEP, so it keeps the same density on screen. A
 // larger one brightens them instead, up to MAX_GAIN, and one below MIN_KEEP dims them.
 const FULL_DENSITY_SIZE = 400;
-const MIN_KEEP = 0.2;
+const MIN_KEEP = 0.35;
 const MAX_GAIN = 1.4;
-// The galaxy's radius, in logo sizes.
-const GALAXY_SIZE = 1.5;
-// The logo covers what is behind it with one in this many of its particles, drawn this much larger.
-const COVER_STEP = 3;
-const COVER_SCALE = 4;
 
 const HDR = "rgba16float" as const;
 const CLEAR = [0, 0, 0, 0] as const;
@@ -92,30 +84,20 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       motion,
       sprites,
       params: {
-        markCenter: field.center, markOffset: layout.offset, pointer: [0, 0], tilt: [0, 0], lean: [0, 0], pan: [0, 0],
-        aspect: 1, markScale: 1, galaxyRadius: 1, galaxyTurn: 0, pulse: [0, 0, 0, 0], time: 0, dt: 0, intro: 1, dark: 1, pointerActive: 0,
-        pixelRatio: 1, viewHeight: 1, count: field.count, keep: 1, gain: 1,
+        markCenter: field.center, markOffset: layout.offset, pointer: [0, 0], tilt: [0, 0], pan: [0, 0],
+        aspect: 1, markScale: 1, markRadius: 1, pulse: [0, 0, 0, 0], time: 0, dt: 0, intro: 1, dark: 1, pointerActive: 0,
+        pixelRatio: 1, count: field.count, keep: 1, gain: 1,
       },
     },
   });
-  // Back to front: the sky and the galaxy, then the logo, which covers what is behind it, then the
-  // galaxy's near stars.
-  const add = { src: "one", dst: "one" } as const;
-  const cover = { src: "zero", dst: "one-minus-src-alpha" } as const;
-  const around = { first: field.logoCount, step: 1, front: 0, scale: 1 };
-  const layers = [
-    { label: "sky", instances: field.count - field.logoCount, blend: add, view: around },
-    { label: "cover", instances: Math.floor(field.logoCount / COVER_STEP), blend: cover, view: { first: 0, step: COVER_STEP, front: 0, scale: COVER_SCALE } },
-    { label: "logo", instances: field.logoCount, blend: add, view: { ...around, first: 0 } },
-    { label: "near", instances: field.count - field.logoCount, blend: add, view: { ...around, front: 1 } },
-  ].map(({ label, instances, blend, view }) => draw(gpu, {
+  const points = draw(gpu, {
     shader: shaders.particles,
     vertices: 6,
-    instances,
-    blend: { color: blend, alpha: blend },
-    label: `hero-${label}`,
-    set: { sprites, view: { resolution: [1, 1], ...view } },
-  }));
+    instances: field.count,
+    blend: { color: { src: "one", dst: "one" }, alpha: { src: "one", dst: "one" } },
+    label: "hero-particles",
+    set: { sprites, view: { resolution: [1, 1] } },
+  });
   const bright = effect(gpu, shaders.bright, { label: "hero-bright", set: { samp, bright: { threshold: 0.06, knee: 0.4 } } });
   const blurs = [
     { src: near[0], dst: near[1], direction: [1, 0], spread: 1.3 },
@@ -130,13 +112,24 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       set: { samp, blur: { texel: [1, 1], direction: pass.direction, spread: pass.spread } },
     }),
   }));
+  const sky = target(gpu, { size: scaled(4), format: HDR });
+  const haze = effect(gpu, shaders.haze, {
+    label: "hero-haze",
+    set: {
+      params: {
+        aspect: 1, pan: [0, 0], intro: 1, markOffset: layout.offset, markRadius: 1,
+        tintLeft: field.tints[0], tintRight: field.tints[1],
+      },
+    },
+  });
+  let dark = 1;
   const composite = effect(gpu, shaders.composite, {
     label: "hero-composite",
     set: {
       samp,
       // Dim enough that the hero's secondary text, brightened over the particles in
       // landing.css, keeps 4.5:1 even against the brightest particles behind it.
-      params: { textMin: [0, 0], textMax: [0, 0], dark: 1, exposure: 2.4, bloom: 1.6, textDim: 0.65, fade: 1 },
+      params: { textMin: [0, 0], textMax: [0, 0], dark: 1, exposure: 2.4, bloom: 1.6, textDim: 0.65, fade: 1, },
     },
   });
 
@@ -150,10 +143,11 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     // How full the logo's own density is at its size here, by its larger side, so a wide logo
     // counts for as much as a tall one.
     const share = ((across * output.size[1]) / 2 / pixelRatio / FULL_DENSITY_SIZE) ** 2;
+    haze.set({ params: { aspect, markOffset: layout.offset, markRadius: across / 2 } });
     const keep = Math.min(1, Math.max(MIN_KEEP, share));
     simulate.set({
       params: {
-        aspect, markScale, markOffset: layout.offset, galaxyRadius: across * GALAXY_SIZE,
+        aspect, markScale, markOffset: layout.offset, markRadius: across / 2,
         keep, gain: Math.min(MAX_GAIN, share / keep),
       },
     });
@@ -172,12 +166,13 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       scene.resize([width, height]);
       for (const half of near) half.resize(scaled(2));
       for (const quarter of far) quarter.resize(scaled(4));
-      simulate.set({ params: { pixelRatio, viewHeight: height } });
+      sky.resize(scaled(4));
+      simulate.set({ params: { pixelRatio } });
       fit();
-      for (const layer of layers) layer.set({ view: { resolution: [width, height] } });
+      points.set({ view: { resolution: [width, height] } });
       bright.set({ src: scene });
       for (const pass of blurs) pass.effect.set({ src: pass.src, blur: { texel: pass.src.texelSize } });
-      composite.set({ scene, bloomNear: near[0], bloomFar: far[1] });
+      composite.set({ scene, bloomNear: near[0], bloomFar: far[1], haze: sky });
     },
 
     /** Moves or resizes the mark within the output. */
@@ -190,22 +185,28 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     async compile() {
       await Promise.all([
         simulate.compile(),
-        ...layers.map((layer) => layer.compile(scene)),
+        points.compile(scene),
         bright.compile(near[0]),
         ...blurs.map((pass) => pass.effect.compile(pass.dst)),
+        haze.compile(sky),
         composite.compile(output),
       ]);
     },
 
     move(values: HeroMotion) {
       simulate.set({ params: { ...values } });
+      const { pan, intro } = values;
+      haze.set({ params: { ...(pan === undefined ? {} : { pan }), ...(intro === undefined ? {} : { intro }) } });
     },
 
-    look({ dark, text, fadeBottom, textDim }: HeroLook) {
-      if (dark !== undefined) simulate.set({ params: { dark } });
+    look({ dark: shade, text, fadeBottom, textDim }: HeroLook) {
+      if (shade !== undefined) {
+        dark = shade;
+        simulate.set({ params: { dark } });
+      }
       composite.set({
         params: {
-          ...(dark === undefined ? {} : { dark }),
+          ...(shade === undefined ? {} : { dark }),
           ...(text === undefined ? {} : { textMin: text.min, textMax: text.max }),
           ...(fadeBottom === undefined ? {} : { fade: fadeBottom ? 1 : 0 }),
           ...(textDim === undefined ? {} : { textDim }),
@@ -215,11 +216,10 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
 
     render(currentFrame: Frame) {
       currentFrame.computePass((pass) => pass.dispatch(simulate, Math.ceil(field.count / WORKGROUP)));
-      currentFrame.pass({ target: scene, clear: CLEAR }, (pass) => {
-        for (const layer of layers) pass.draw(layer);
-      });
+      currentFrame.pass({ target: scene, clear: CLEAR }, (pass) => pass.draw(points));
       currentFrame.pass({ target: near[0], clear: CLEAR }, (pass) => pass.draw(bright));
       for (const blur of blurs) currentFrame.pass({ target: blur.dst, clear: CLEAR }, (pass) => pass.draw(blur.effect));
+      if (dark > 0) currentFrame.pass({ target: sky, clear: CLEAR }, (pass) => pass.draw(haze));
       currentFrame.pass({ target: output, clear: CLEAR }, (pass) => pass.draw(composite));
     },
   };

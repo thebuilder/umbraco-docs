@@ -1,6 +1,7 @@
 // The particles that draw a logo. They sit on a rounded relief of the logo's solid shape, evenly
 // spread, each with the surface's direction and the logo's color at that point, so the shader can
-// light them like one solid object. Around it goes a spiral galaxy, and behind both a sky of stars.
+// light them like one solid object. Behind it is a sky of stars with a
+// distant band of them across it, as our own galaxy looks at night.
 // A seeded generator makes every load look the same.
 // Everything here is plain data, so the browser and Node build the same field.
 
@@ -11,18 +12,12 @@ export const SPRITE_FLOATS = 8;
 
 const KIND_LOGO = 1;
 const KIND_STAR = 2;
-const KIND_GALAXY = 3;
-const KIND_GAS = 4;
+const KIND_BAND = 3;
 // Pixels below this coverage are left out, so soft glow layers behind a logo don't form.
 const SOLID_ALPHA = 0.6;
 const LOGO_PARTICLES = 100_000;
 const STARS = 3200;
-const GALAXY = 34_000;
-// Large, faint puffs along the arms, which fill the gaps between their stars.
-const GAS = 520;
-// How tightly the arms wind, and the share of the galaxy's stars that sit in its round core.
-const ARM_WINDING = 2.3;
-const CORE_SHARE = 0.16;
+const BAND = 12_000;
 // How far in from its edges the logo is rounded, as a share of its larger side.
 const BEVEL = 0.052;
 const SPARKLES = 0.006;
@@ -40,10 +35,12 @@ export interface LogoPixels {
   readonly height: number;
 }
 
+type Color = readonly [number, number, number];
+
 export interface ParticleField {
   readonly count: number;
-  /** The logo's own particles, which come first. The rest are the galaxy and the sky. */
-  readonly logoCount: number;
+  /** The average colors of the logo's left and right thirds, in linear light, for the haze in the sky. */
+  readonly tints: readonly [Color, Color];
   readonly particles: Float32Array<ArrayBuffer>;
   /** The logo's solid bounds, in pixels. */
   readonly center: readonly [number, number];
@@ -192,7 +189,7 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
       + (heightAt(left, top + 1) * (1 - across) + heightAt(left + 1, top + 1) * across) * down;
   };
 
-  const count = LOGO_PARTICLES + STARS + GALAXY + GAS;
+  const count = LOGO_PARTICLES + STARS + BAND;
   const particles = new Float32Array(count * PARTICLE_FLOATS);
   const setColor = (o: number, pixel: number) => {
     particles[o + 8] = SRGB_TO_LINEAR[data[pixel * 4]!]!;
@@ -275,33 +272,42 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
     particles[o + 13] = next() * 2 - 1;
   }
 
-  // The galaxy: radius and angle on its disc, both measured from the logo's center, then the height
-  // above the disc. Its two arms take the colors of the logo's two sides.
-  for (let i = 0; i < GALAXY + GAS; i++) {
+  // The band: how far along it, from end to end, and how far off its middle line. Its density comes
+  // and goes along the way, and a darker lane splits it, so it looks grown rather than drawn.
+  for (let i = 0; i < BAND; i++) {
     if (i % 4096 === 0) yield undefined;
+    let along: number, across: number, density: number;
+    do {
+      along = next() * 2 - 1;
+      across = bell() * 0.8;
+      const lane = across - 0.1 * Math.sin(along * 5 + 1) - 0.04 * Math.sin(along * 17);
+      density = (0.55 + 0.3 * Math.sin(along * 4.1 + 0.6) + 0.15 * Math.sin(along * 11 + across * 6))
+        * (1 - 0.75 * Math.exp(-((lane / 0.1) ** 2)));
+    } while (next() > density);
     const o = (LOGO_PARTICLES + STARS + i) * PARTICLE_FLOATS;
-    const gas = i >= GALAXY;
-    const core = !gas && next() < CORE_SHARE;
-    const arm = next() < 0.5 ? 0 : 1;
-    const radius = core ? Math.abs(bell()) * 0.12 : Math.min(1.25, 0.1 - Math.log(1 - next() * (gas ? 0.88 : 0.96)) * 0.33);
-    // Most stars crowd an arm; the rest spread between them.
-    const loose = !gas && next() < 0.24;
-    const angle = core || loose
-      ? next() * Math.PI * 2
-      : arm * Math.PI + Math.log(radius / 0.1) * ARM_WINDING + bell() * (gas ? 0.36 : 0.44);
-    const bright = next() ** 10;
-    particles[o] = radius;
-    particles[o + 1] = angle;
-    particles[o + 2] = core ? bell() * 0.055 : bell() * (0.012 + radius * 0.012);
-    particles[o + 3] = gas ? KIND_GAS : KIND_GALAXY;
+    const bright = next() ** 12;
+    particles[o] = along;
+    particles[o + 1] = across;
+    particles[o + 3] = KIND_BAND;
     particles[o + 4] = next();
-    particles[o + 5] = gas ? 0.11 + next() * 0.1 : 0.8 + bright * 1.8;
+    particles[o + 5] = 0.7 + bright * 1.2;
     particles[o + 6] = next() * Math.PI * 2;
-    const from = [pick(), pick(), pick()].sort((left, right) => (left % width) - (right % width));
-    setColor(o, from[arm * 2]!);
-    if (!gas) whiten(o, Math.max(0.65 * Math.exp(-radius * 5), bright * 0.7));
-    particles[o + 11] = gas ? Math.exp(-radius * 1.1) * 0.8 : (0.35 + next() * 0.6 + bright * 2) * Math.exp(-radius * 0.9);
+    setColor(o, pick());
+    whiten(o, 0.2 + next() * 0.6);
+    particles[o + 11] = 0.2 + next() * 0.4 + bright;
   }
 
-  return { count, logoCount: LOGO_PARTICLES, particles, center: [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2], size: [spanX, spanY] };
+  const tint = (from: number, to: number): Color => {
+    const sum: [number, number, number] = [0, 0, 0];
+    let found = 0;
+    for (const pixel of pixels) {
+      const across = ((pixel % width) - minX) / spanX;
+      if (across < from || across > to) continue;
+      for (let c = 0; c < 3; c++) sum[c] = sum[c]! + SRGB_TO_LINEAR[data[pixel * 4 + c]!]!;
+      found++;
+    }
+    return found ? [sum[0] / found, sum[1] / found, sum[2] / found] : tint(0, 1);
+  };
+
+  return { count, tints: [tint(0, 1 / 3), tint(2 / 3, 1)], particles, center: [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2], size: [spanX, spanY] };
 }

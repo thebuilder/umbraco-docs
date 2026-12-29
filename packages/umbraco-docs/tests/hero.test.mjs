@@ -18,7 +18,7 @@ function logo() {
   return { data, width: SIZE, height: SIZE };
 }
 
-/** Particles on the logo, leaving out the galaxy and the sky. */
+/** Particles on the logo, leaving out the sky. */
 function logoParticles(field) {
   const result = [];
   for (let o = 0; o < field.particles.length; o += 20) {

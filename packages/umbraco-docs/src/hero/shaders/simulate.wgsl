@@ -1,4 +1,4 @@
-// One thread per particle: places it on the logo, in the galaxy around it or in the sky, runs the
+// One thread per particle: places it on the logo, or in the sky, runs the
 // intro swirl, turns and lights the logo like a solid object, then applies the parallax, the pointer
 // and the shock wave of a tap, and writes the sprite particles.wgsl draws.
 //
@@ -7,9 +7,9 @@
 
 struct Particle {
   // Kind (w) 1 is the logo: position on it and height above its plane. 2 is a star: z is its depth.
-  // 3 and 4 are the galaxy's stars and gas: radius, angle and height on its disc.
+  // 3 is a star in the band across the sky: how far along it (-1..1), and off its middle.
   a: vec4f,
-  // seed, size (px; a share of the galaxy, for gas), phase, sparkle
+  // seed, size in px, phase, sparkle
   b: vec4f,
   // linear color, brightness
   c: vec4f,
@@ -24,8 +24,8 @@ struct Sprite {
   size: f32,
   alpha: f32,
   emission: vec3f,
-  // 1 draws a cross of light, -1 a star in front of the logo.
-  look: f32,
+  // 1 draws a cross of light.
+  spike: f32,
 }
 
 struct Params {
@@ -36,17 +36,14 @@ struct Params {
   pointer: vec2f,
   // How far the logo turns, in radians.
   tilt: vec2f,
-  // How far the galaxy's disc leans with the logo, in radians.
-  lean: vec2f,
   // Where the eye has moved to. The logo's plane holds still, so nearer stars slides against it
   // and farther stars drifts with it.
   pan: vec2f,
   aspect: f32,
   // View units per logo pixel.
   markScale: f32,
-  // The galaxy's radius in view units, and how far it has turned, in radians.
-  galaxyRadius: f32,
-  galaxyTurn: f32,
+  // The logo's larger half-size, in view units.
+  markRadius: f32,
   // Where a tap landed, how many seconds ago, and how strong it was.
   pulse: vec4f,
   time: f32,
@@ -55,8 +52,6 @@ struct Params {
   dark: f32,
   pointerActive: f32,
   pixelRatio: f32,
-  // The view's height, in screen pixels.
-  viewHeight: f32,
   count: u32,
   // The share of the logo's particles drawn, less than 1 when the logo is small on screen.
   keep: f32,
@@ -72,9 +67,10 @@ struct Params {
 const CAMERA = 2.6;
 // How much thicker the logo is than its relief, so it holds up when it turns on its side.
 const THICKNESS = 1.5;
-// How far the galaxy's disc leans away from the reader and to the side, in radians.
-const DISC_LEAN = 1.17;
-const DISC_ROLL = 0.38;
+// The band's place, the same as in composite.wgsl: its slope across the sky, in radians, and how wide it is, in view units.
+const BAND_SLOPE = 0.5;
+const BAND_WIDTH = 0.5;
+const BAND_DEPTH = -0.9;
 // How far the stars reaches in front of and behind the logo's plane.
 const SKY_DEPTH = 1.6;
 // How far each layer of stars reaches past the edges of the view, so the parallax never brings an
@@ -115,11 +111,10 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
   let kind = particle.a.w;
   let isLogo = kind < 1.5;
   let isStar = kind > 1.5 && kind < 2.5;
-  let isGas = kind > 3.5;
   // A small logo draws only some of its particles, picked evenly by index, so its surface keeps
-  // its grain instead of packing into a flat glow. So does the galaxy, which is sized after it. The
-  // sky fills the screen, so its stars all stay.
-  if (!isStar && !isGas && fract(f32(index) * 0.618034) >= params.keep) {
+  // its grain instead of packing into a flat glow. The sky fills the
+  // screen, so its stars all stay.
+  if (isLogo && fract(f32(index) * 0.618034) >= params.keep) {
     sprites[index] = Sprite(vec2f(0.0), 0.0, 0.0, vec3f(0.0), 0.0);
     return;
   }
@@ -134,7 +129,7 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
   var alpha = 1.0;
   var gain = 1.0;
 
-  var size = particle.b.y * params.pixelRatio;
+  let size = particle.b.y * params.pixelRatio;
 
   if (isStar) {
     // Stars drift slowly through the hero and wrap around, nearer ones faster. Each layer is
@@ -150,27 +145,12 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
     // Stars twinkle, each at its own pace.
     gain = mix(1.0, 0.72 + 0.28 * sin(t * (0.7 + seed * 1.6) + phase), params.dark);
   } else if (!isLogo) {
-    // The galaxy winds out from the logo in the intro, then turns as one.
-    let grown = smootherstep((params.intro - particle.a.x * 0.3) / 0.7);
-    let radius = particle.a.x * mix(0.35, 1.0, grown) * params.galaxyRadius;
-    let around = particle.a.y - params.galaxyTurn - (1.0 - grown) * 2.6;
-    let disc = vec3f(cos(around) * radius, particle.a.z * params.galaxyRadius, sin(around) * radius);
-    // The reader sees the disc from above, and it leans a little with the logo.
-    let lean = DISC_LEAN + params.lean.y;
-    let tipped = vec3f(disc.x, disc.z * cos(lean) + disc.y * sin(lean), disc.z * -sin(lean) + disc.y * cos(lean));
-    let rolled = rotate(tipped.xy, DISC_ROLL + params.lean.x);
-    pivot = vec3f(params.markOffset, 0.0);
-    // Near stars pass in front of the logo, but none comes close to the eye.
-    p = vec3f(rolled, -tipped.z * 0.7);
-    // Its edge thins out into the sky. On light, where stars are ink, it stays faint.
-    alpha = grown * (1.0 - smoothstep(0.75, 1.25, particle.a.x)) * mix(0.5, 1.0, params.dark);
+    // The band lies far behind the logo, across the whole view.
+    let spread = (CAMERA - BAND_DEPTH) / CAMERA;
+    let reach = length(vec2f(params.aspect, 1.0)) + SKY_MARGIN;
+    p = vec3f(rotate(vec2f(particle.a.x * reach, particle.a.y * BAND_WIDTH), BAND_SLOPE) * spread, BAND_DEPTH);
+    alpha = smoothstep(0.0, 0.8, params.intro) * mix(0.35, 1.0, params.dark);
     color = particle.c.rgb;
-    // Pale stars in front of the logo would read as holes in it on light.
-    alpha *= mix(1.0 - step(0.0, p.z), 1.0, params.dark);
-    if (isGas) {
-      size = particle.b.y * params.galaxyRadius * params.viewHeight * 0.5;
-      alpha = grown * (1.0 - smoothstep(0.75, 1.25, particle.a.x)) * mix(0.007, 0.043, params.dark);
-    }
   } else {
     // A little life even at rest.
     let drift = vec2f(sin(t * 0.63 + phase), cos(t * 0.49 + phase * 1.7)) * 0.2;
@@ -215,10 +195,15 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
   }
 
   // Project from the moved eye, keeping the logo's plane in place: a particle shifts by the pan
-  // times how much nearer or farther than that plane it is. Only the logo and the galaxy turn;
+  // times how much nearer or farther than that plane it is. Only the logo turns;
   // the sky stays upright, so it never swings like a plane.
   let perspective = CAMERA / max(CAMERA - p.z, 0.2);
   let screen = (p.xy - params.pan) * perspective + params.pan + pivot.xy;
+
+  // The sky thins out around the logo and is empty behind it, so nothing disturbs its shape.
+  if (!isLogo) {
+    alpha *= smoothstep(0.95, 2.1, length(screen - params.markOffset) / params.markRadius);
+  }
 
   // The pointer pushes particles aside with a slight swirl; a spring brings them home.
   let state = motion[index];
@@ -232,7 +217,7 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
   let reached = length(outward);
   let ring = exp(-pow((reached - params.pulse.z * 1.9) / 0.1, 2.0)) * exp(-params.pulse.z * 1.7) * params.pulse.w;
   let thrown = outward / max(reached, 1e-3) + vec2f(sin(phase * 5.0), cos(phase * 7.0)) * 0.8;
-  push += thrown * ring * (14.0 + 26.0 * seed) * select(1.0, 0.0, isGas);
+  push += thrown * ring * (14.0 + 26.0 * seed);
   let dt = params.dt;
   var velocity = state.zw + (push - state.xy * 15.0) * dt;
   velocity *= exp(-dt * 4.2);
@@ -249,11 +234,8 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
   let hot = clamp((sparkle * 0.3 + glow * 0.08) * params.dark, 0.0, 0.5);
 
   let ndc = (screen + offset) / vec2f(params.aspect, 1.0);
-  size *= perspective * mix(1.0, 0.55, lightSparkle);
+  let drawn = size * perspective * mix(1.0, 0.55, lightSparkle);
   // The cross of light is wider than the star itself.
-  // The core stays behind the logo, so it doesn't cover its middle.
-  let inFront = kind > 2.5 && !isGas && p.z > 0.0 && particle.a.x > 0.25;
   let spike = select(0.0, sparkle * params.dark, isStar);
-  size *= 1.0 + spike * 9.0;
-  sprites[index] = Sprite(ndc, size, alpha, mix(color, vec3f(1.0), hot) * brightness, select(spike, -1.0, inFront));
+  sprites[index] = Sprite(ndc, drawn * (1.0 + spike * 9.0), alpha, mix(color, vec3f(1.0), hot) * brightness, spike);
 }

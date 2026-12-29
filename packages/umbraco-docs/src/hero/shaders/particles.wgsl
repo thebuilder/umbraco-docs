@@ -1,4 +1,4 @@
-// Draws sprites from simulate.wgsl as soft round points. Additive blending stacks them into
+// Draws each sprite from simulate.wgsl as a soft round point. Additive blending stacks them into
 // an HDR scene, so dense parts of the mark glow brighter than their particles alone.
 
 struct Sprite {
@@ -6,19 +6,12 @@ struct Sprite {
   size: f32,
   alpha: f32,
   emission: vec3f,
-  // 1 draws a cross of light, -1 a star in front of the logo.
-  look: f32,
+  // 1 draws a cross of light.
+  spike: f32,
 }
 
 struct View {
   resolution: vec2f,
-  // Which particles to draw: from this one on, and every how many.
-  first: u32,
-  step: u32,
-  // 1 draws only what is in front of the logo, 0 only the rest.
-  front: f32,
-  // Scales the points. The logo's cover uses fewer, larger ones.
-  scale: f32,
 }
 
 @group(0) @binding(0) var<storage, read> sprites: array<Sprite>;
@@ -39,21 +32,21 @@ struct VertexOut {
     vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
   );
   let corner = corners[vertex];
-  let sprite = sprites[view.first + instance * view.step];
+  let sprite = sprites[instance];
   var out: VertexOut;
   out.local = corner;
   out.emission = sprite.emission;
   out.alpha = sprite.alpha;
-  out.spike = max(sprite.look, 0.0);
-  if (sprite.alpha <= 0.0 || (sprite.look < 0.0) != (view.front > 0.5)) {
+  out.spike = sprite.spike;
+  if (sprite.alpha <= 0.0) {
     out.position = vec4f(2.0, 2.0, 0.0, 1.0);
     return out;
   }
   // Points under 5 px keep a 5 px quad and dim instead. A narrower falloff, sampled at pixel
   // centers, swings in brightness as the point drifts across the grid, which flickers, most of
   // all as ink in light mode.
-  let quad = max(sprite.size * view.scale, 5.0);
-  out.coverage = (sprite.size * sprite.size * view.scale * view.scale) / (quad * quad);
+  let quad = max(sprite.size, 5.0);
+  out.coverage = (sprite.size * sprite.size) / (quad * quad);
   out.position = vec4f(sprite.ndc + corner * quad / view.resolution, 0.0, 1.0);
   return out;
 }
