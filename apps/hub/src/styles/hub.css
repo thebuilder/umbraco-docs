@@ -83,7 +83,7 @@ img { max-width: 100%; }
 /* Stretch the title link over the card; the footer links sit above it. */
 .hub-package__link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .hub-package__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.35rem 0 0; color: var(--udocs-muted-foreground); font-size: 0.85rem; }
-.hub-package__summary { flex: 1; margin: 0; color: var(--udocs-muted-foreground); line-height: 1.55; }
+.hub-package__summary { flex: 1; margin: 0; color: var(--udocs-muted-foreground); line-height: 1.55; text-wrap: pretty; }
 .hub-package__links { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0.9rem 0 0; border-top: 1px solid var(--udocs-border); list-style: none; font-size: 0.875rem; }
 .hub-package__links a { color: var(--udocs-accent); font-weight: 600; text-decoration: none; }
 .hub-package__links a:hover { text-decoration: underline; }
@@ -104,7 +104,7 @@ img { max-width: 100%; }
 }
 .hub-about__photo { width: clamp(4.5rem, 14vw, 7rem); height: auto; aspect-ratio: 1; border-radius: 999px; object-fit: cover; }
 .hub-about h2 { margin: 0 0 0.75rem; font-family: var(--blume-font-display, system-ui); font-size: clamp(1.35rem, 2.6vw, 1.6rem); font-weight: 750; line-height: 1.2; letter-spacing: -0.01em; }
-.hub-about p { margin: 0 0 0.85rem; color: var(--udocs-muted-foreground); line-height: 1.65; }
+.hub-about p { margin: 0 0 0.85rem; color: var(--udocs-muted-foreground); line-height: 1.65; text-wrap: pretty; }
 .hub-about__links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 1.1rem 0 0; padding: 0.9rem 0 0; border-top: 1px solid var(--udocs-border); list-style: none; font-size: 0.875rem; }
 .hub-about__links a { color: var(--udocs-accent); font-weight: 600; text-decoration: none; }
 .hub-about__links a:hover { text-decoration: underline; }
