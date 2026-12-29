@@ -1,0 +1,27 @@
+import { defineUmbracoPackage, docsTheme, packageSoftware } from "@thebuilder/umbraco-docs";
+import { pageflock } from "@thebuilder/umbraco-docs/analytics";
+import { defineConfig } from "blume";
+
+const fixture = defineUmbracoPackage({
+  id: "thebuilder.fixture",
+  name: "Fixture",
+  summary: "Compatibility fixture for the shared documentation package.",
+  links: {
+    docs: "https://example.com/fixture",
+    nuget: "https://www.nuget.org/packages/TheBuilder.Fixture",
+    github: "https://github.com/thebuilder/fixture",
+  },
+  logo: "/logo.png",
+  compatibility: { umbraco: ">=17 <19" },
+  status: "stable",
+});
+
+export default defineConfig({
+  title: "Fixture 2.3.2",
+  description: "Compatibility fixture.",
+  content: { root: "content" },
+  deployment: { site: "https://example.com" },
+  seo: { og: { enabled: false }, software: packageSoftware(fixture) },
+  analytics: [pageflock("fixture-thebuilder-dk")],
+  theme: { ...docsTheme, mode: "system" },
+});
