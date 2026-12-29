@@ -2,19 +2,15 @@
 // The logo drawn in WebGPU particles behind a LandingHero's text, or beside it in the hero's split
 // layout. Put it in the hero's background slot. It needs the optional `vgpu` peer dependency; without WebGPU in the browser,
 // the logo shows large and faded instead.
-import type { HeroFlow } from "@thebuilder/umbraco-docs/hero";
-
 interface Props {
   /** The logo to draw, usually the same image as the site's logo. */
   logo: string;
-  /** A stroke of the logo whose particles stream along it instead of holding still. */
-  flow?: HeroFlow;
 }
 
-const { logo, flow } = Astro.props;
+const { logo } = Astro.props;
 ---
 
-<div class="udocs-particles" data-udocs-particles data-logo={logo} data-flow={flow ? JSON.stringify(flow) : undefined} aria-hidden="true">
+<div class="udocs-particles" data-udocs-particles data-logo={logo} aria-hidden="true">
   <img class="udocs-particles__fallback" src={logo} alt="" decoding="async" />
   <canvas class="udocs-particles__canvas"></canvas>
 </div>
@@ -121,14 +117,11 @@ const { logo, flow } = Astro.props;
       const logo = container.dataset.logo;
       if (!canvas || !hero || !logo || !container.isConnected) continue;
       const content = hero.querySelector<HTMLElement>(".udocs-hero__inner") ?? undefined;
-      // In the split layout the logo forms in its own column, clear of the text, so the particles
-      // only need to step back behind the text when it's centered on top of them.
       const anchor = hero.querySelector<HTMLElement>("[data-udocs-hero-art]") ?? undefined;
-      const text = anchor ? undefined : (hero.querySelector<HTMLElement>(".udocs-hero__copy") ?? content);
+      const text = hero.querySelector<HTMLElement>(".udocs-hero__copy") ?? content;
 
       const stop = startHeroParticles(canvas, {
         logo,
-        ...(container.dataset.flow ? { flow: JSON.parse(container.dataset.flow) } : {}),
         ...(text ? { text } : {}),
         ...(anchor ? { anchor } : {}),
         pointerArea: hero,

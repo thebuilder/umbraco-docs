@@ -6,7 +6,8 @@ struct Sprite {
   size: f32,
   alpha: f32,
   emission: vec3f,
-  pad: f32,
+  // 1 draws a cross of light.
+  spike: f32,
 }
 
 struct View {
@@ -22,6 +23,7 @@ struct VertexOut {
   @location(1) emission: vec3f,
   @location(2) alpha: f32,
   @location(3) coverage: f32,
+  @location(4) spike: f32,
 }
 
 @vertex fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> VertexOut {
@@ -35,6 +37,7 @@ struct VertexOut {
   out.local = corner;
   out.emission = sprite.emission;
   out.alpha = sprite.alpha;
+  out.spike = sprite.spike;
   if (sprite.alpha <= 0.0) {
     out.position = vec4f(2.0, 2.0, 0.0, 1.0);
     return out;
@@ -50,7 +53,13 @@ struct VertexOut {
 
 @fragment fn fs_main(in: VertexOut) -> @location(0) vec4f {
   let r = length(in.local);
-  let falloff = exp(-r * r * 4.5) * (1.0 - smoothstep(0.85, 1.0, r));
+  let edge = 1.0 - smoothstep(0.85, 1.0, r);
+  let round = exp(-r * r * 4.5);
+  // A bright star: a small core and four thin rays.
+  let far = abs(in.local);
+  let rays = exp(-far.x * 26.0 - far.y * 4.5) + exp(-far.y * 26.0 - far.x * 4.5);
+  let star = exp(-r * r * 90.0) + rays * 0.45;
+  let falloff = mix(round, star, in.spike) * edge;
   let weight = falloff * in.alpha * in.coverage;
   if (weight <= 0.0) {
     discard;

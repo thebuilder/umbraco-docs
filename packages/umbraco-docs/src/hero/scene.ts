@@ -16,8 +16,10 @@ export interface HeroMotion {
   intro?: number;
   pointer?: [number, number];
   pointerActive?: number;
-  /** How far the logo turns, in radians: sideways, then up and down. */
+  /** How far the logo turns, in radians: sideways, then up and down. Any angle works. */
   tilt?: [number, number];
+  /** A tap's shock wave: where it started, how many seconds ago, and how strong it is. */
+  pulse?: [number, number, number, number];
   /** Where the eye moves to; the star field slides past the logo in depth. */
   pan?: [number, number];
 }
@@ -45,10 +47,12 @@ export interface HeroLayout {
 /** The page hero's layout: the mark fills most of the height, centered. */
 export const CENTERED: HeroLayout = { height: 0.84, offset: [0, -0.02] };
 
-// Screen pixels per logo pixel at which the logo draws all its particles. A smaller logo draws
-// fewer, in proportion to its area, down to MIN_KEEP, so it keeps the same density on screen.
-const FULL_DENSITY_PIXELS = 2;
-const MIN_KEEP = 0.15;
+// The logo's larger side, in screen pixels, at which it draws all its particles. A smaller logo draws
+// fewer, in proportion to its area, down to MIN_KEEP, so it keeps the same density on screen. A
+// larger one brightens them instead, up to MAX_GAIN, and one below MIN_KEEP dims them.
+const FULL_DENSITY_SIZE = 400;
+const MIN_KEEP = 0.35;
+const MAX_GAIN = 1.4;
 
 const HDR = "rgba16float" as const;
 const CLEAR = [0, 0, 0, 0] as const;
@@ -60,8 +64,6 @@ export type HeroScene = ReturnType<typeof createHeroScene>;
 export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, layout: HeroLayout = CENTERED) {
   const particles = storage(gpu, field.particles.byteLength, "read");
   particles.write(field.particles);
-  const flowPath = storage(gpu, field.flow.byteLength, "read");
-  flowPath.write(field.flow);
   const motion = storage(gpu, field.count * 16, "read-write");
   motion.write(new Float32Array(field.count * 4));
   const sprites = storage(gpu, field.count * SPRITE_FLOATS * 4, "read-write");
@@ -79,13 +81,12 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     label: "hero-simulate",
     set: {
       particles,
-      flowPath,
       motion,
       sprites,
       params: {
         markCenter: field.center, markOffset: layout.offset, pointer: [0, 0], tilt: [0, 0], pan: [0, 0],
-        aspect: 1, markScale: 1, time: 0, dt: 0, intro: 1, flow: 0.012, dark: 1, pointerActive: 0,
-        pixelRatio: 1, count: field.count, flowSamples: field.flowSamples, keep: 1,
+        aspect: 1, markScale: 1, markRadius: 1, pulse: [0, 0, 0, 0], time: 0, dt: 0, intro: 1, dark: 1, pointerActive: 0,
+        pixelRatio: 1, count: field.count, keep: 1, gain: 1,
       },
     },
   });
@@ -102,7 +103,8 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     { src: near[0], dst: near[1], direction: [1, 0], spread: 1.3 },
     { src: near[1], dst: near[0], direction: [0, 1], spread: 1.3 },
     { src: near[0], dst: far[0], direction: [1, 0], spread: 2.2 },
-    { src: far[0], dst: far[1], direction: [0, 1], spread: 2.2 },
+    // Its source has half the pixels of the pass before, so half the spread reaches as far.
+    { src: far[0], dst: far[1], direction: [0, 1], spread: 1.1 },
   ].map((pass, i) => ({
     ...pass,
     effect: effect(gpu, shaders.blur, {
@@ -116,7 +118,7 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       samp,
       // Dim enough that the hero's secondary text, brightened over the particles in
       // landing.css, keeps 4.5:1 even against the brightest particles behind it.
-      params: { textMin: [0, 0], textMax: [0, 0], dark: 1, exposure: 2.4, bloom: 1.6, textDim: 0.65, fade: 1 },
+      params: { textMin: [0, 0], textMax: [0, 0], dark: 1, exposure: 2.4, bloom: 1.6, textDim: 0.65, fade: 1, },
     },
   });
 
@@ -124,10 +126,19 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
   let pixelRatio = 1;
   // The mark keeps its share of the height, narrowed on portrait screens so it still fits.
   const fit = () => {
-    const markScale = Math.min((2 * layout.height) / field.size[1], (2 * aspect * (layout.width ?? 0.875)) / field.size[0]);
-    const pixels = (markScale * output.size[1]) / 2 / pixelRatio;
-    const keep = Math.min(1, Math.max(MIN_KEEP, (pixels / FULL_DENSITY_PIXELS) ** 2));
-    simulate.set({ params: { aspect, markScale, markOffset: layout.offset, keep } });
+    const { size } = field;
+    const markScale = Math.min((2 * layout.height) / size[1], (2 * aspect * (layout.width ?? 0.875)) / size[0]);
+    const across = markScale * Math.max(...size);
+    // How full the logo's own density is at its size here, by its larger side, so a wide logo
+    // counts for as much as a tall one.
+    const share = ((across * output.size[1]) / 2 / pixelRatio / FULL_DENSITY_SIZE) ** 2;
+    const keep = Math.min(1, Math.max(MIN_KEEP, share));
+    simulate.set({
+      params: {
+        aspect, markScale, markOffset: layout.offset, markRadius: across / 2,
+        keep, gain: Math.min(MAX_GAIN, share / keep),
+      },
+    });
   };
 
   return {
@@ -152,8 +163,8 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     },
 
     /** Moves or resizes the mark within the output. */
-    place(next: HeroLayout) {
-      layout = next;
+    place(value: HeroLayout) {
+      layout = value;
       fit();
     },
 
@@ -169,7 +180,7 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     },
 
     move(values: HeroMotion) {
-      simulate.set({ params: values });
+      simulate.set({ params: { ...values } });
     },
 
     look({ dark, text, fadeBottom, textDim }: HeroLook) {

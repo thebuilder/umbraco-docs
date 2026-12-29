@@ -12,8 +12,6 @@ import sharp from "sharp";
 import { frame, target } from "vgpu";
 import { init } from "vgpu/node";
 
-import { markFlow, markFlowPoints } from "../src/site.ts";
-
 const WIDTH = 1200;
 const HEIGHT = 630;
 // Rendered at twice the size and scaled down, so the particles stay crisp.
@@ -29,25 +27,22 @@ const BACKGROUND = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH * SCA
 </svg>`;
 const OUTPUT = fileURLToPath(new URL("../public/og/backdrop.png", import.meta.url));
 
-// The logo, drawn the way the page draws it: into a 256 pixel square.
+// The logo, drawn the way the page draws it: into a 384 pixel square.
 const logo = await sharp(await readFile(new URL("../public/mark.svg", import.meta.url)))
-  .resize(256, 256, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .resize(384, 384, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
   .ensureAlpha()
   .raw()
   .toBuffer({ resolveWithObject: true });
-const field = createParticleField(
-  { data: logo.data, width: logo.info.width, height: logo.info.height },
-  { flow: { points: markFlowPoints(), width: markFlow.width } },
-);
+const field = createParticleField({ data: logo.data, width: logo.info.width, height: logo.info.height });
 
 const gpu = await init({ requiredLimits: { maxStorageBuffersInVertexStage: 1 } });
 const output = target(gpu, { size: [WIDTH * SCALE, HEIGHT * SCALE], label: "og-backdrop" });
 // The mark stands on the right, clear of the title and description on the left.
-const scene = createHeroScene(gpu, output, field, { height: 0.78, offset: [1.12, 0] });
+const scene = createHeroScene(gpu, output, field, { height: 0.7, offset: [1.22, 0.04] });
 scene.resize(SCALE);
-// A fixed moment: the mark settled, turned slightly toward the text, with the light pulse on it.
-scene.move({ time: 14, dt: 0, intro: 1, tilt: [-0.12, 0.03] });
-// The card's text block, bottom left; the dust steps back behind it.
+// A fixed moment: the mark settled, turned toward the text.
+scene.move({ time: 14, dt: 0, intro: 1, tilt: [-0.35, 0.12] });
+// The card's text block, bottom left; the stars step back behind it.
 scene.look({ dark: 1, fadeBottom: false, text: { min: [0.05, 0.5], max: [0.66, 0.9] } });
 await scene.compile();
 frame(gpu, (currentFrame) => scene.render(currentFrame));

@@ -4,38 +4,35 @@
 import { clock, frame, frameLoop, init, surface } from "vgpu";
 import type { Frame, FrameLoopHandle } from "vgpu";
 
-import { createParticleField, type FlowStroke, type LogoPixels } from "./field.js";
+import { particleFieldSteps, type LogoPixels, type ParticleField } from "./field.js";
 import { CENTERED, createHeroScene, type HeroLayout } from "./scene.js";
 
 const INTRO_SECONDS = 3.4;
 // How far the logo turns toward the pointer at most, in radians: sideways, then up and down.
-const MAX_TILT = [0.06, 0.035] as const;
+const MAX_TILT = [0.42, 0.24] as const;
+// Dragging across the logo's own width turns it by this many radians. Let go, it keeps spinning up to
+// MAX_SPIN radians a second, then settles facing the reader.
+const DRAG_TURN = 3.4;
+const MAX_SPIN = 16;
+// The furthest a drag tips the logo up or down, in radians.
+const MAX_TIP = 0.9;
+// How fast the logo turns for each pixel the page scrolls.
+const SCROLL_SPIN = 0.0035;
+// A press that moves less than this many pixels is a tap, which sends out a shock wave.
+const TAP_DISTANCE = 8;
 // How far the eye moves with the pointer at most, in view units: sideways, then up and down. The
 // logo holds still while the star field slides past it, nearer stars further than distant ones.
 const MAX_PAN = [0.32, 0.18] as const;
 const CLEAR = [0, 0, 0, 0] as const;
 // The logo is drawn into a square this many pixels wide before particles are placed on it.
-const RASTER = 256;
+const RASTER = 384;
+// How long building the particles holds the page at a time, in milliseconds.
+const STEP_BUDGET = 6;
 // How much of an anchor's box the logo fills, leaving room for the particles' glow.
 const ANCHOR_FILL = 0.9;
-// Raster pixels between the points read off a flow's path, and the most points read.
-const FLOW_STEP = 3;
-const FLOW_POINTS = 256;
-
-/** A stroke of the logo that flows, as SVG path data in the logo's own coordinates. */
-export interface HeroFlow {
-  /** The stroke's center line, from where the flow starts to where it ends. */
-  path: string;
-  /** The stroke's width, in the same units. */
-  width: number;
-  /** The logo's viewBox size, which the path's coordinates are in. A number means a square. */
-  viewBox: number | readonly [number, number];
-}
-
 export interface HeroParticlesOptions {
   /** URL of the logo to draw; SVG or any image the browser can decode. Cross-origin images need CORS. */
   logo: string;
-  flow?: HeroFlow;
   /** The hero's text; the particles step back behind it. */
   text?: HTMLElement;
   /**
@@ -55,7 +52,7 @@ export interface HeroParticlesOptions {
 }
 
 /**
- * Starts the particle hero on `canvas` and returns a teardown function. `canvas.dataset.ready` is
+ * Starts the particle hero on `canvas`. `canvas.dataset.ready` is
  * set once a frame is on screen; when the particles can't run, `onFallback` is called instead.
  */
 export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParticlesOptions): () => void {
@@ -85,7 +82,7 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
     // setup short, so starting the particles never holds up scrolling or the first frames.
     await whenIdle();
     if (disposed) return;
-    const field = await loadField(options).catch(() => undefined);
+    const field = await loadField(options.logo).catch(() => undefined);
     if (!field) return fallBack();
     if (disposed) return;
 
@@ -180,22 +177,89 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
 
     // Pointer in view space (y up, x scaled by aspect), eased in the loop so nothing snaps.
     const pointer = { x: 0, y: 0, active: 0, targetX: 0, targetY: 0, targetActive: 0 };
+    // How far the logo has been turned by hand, and how fast it still turns: sideways, then up and down.
+    const spin = { x: 0, y: 0, speedX: 0, speedY: 0 };
+    const pulse = { x: 0, y: 0, age: 10, strength: 0 };
+    const toView = (event: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return [
+        (((event.clientX - rect.left) / rect.width) * 2 - 1) * scene.aspect,
+        1 - ((event.clientY - rect.top) / rect.height) * 2,
+      ] as const;
+    };
+    let loop: FrameLoopHandle | undefined;
+    let press: { id: number; startX: number; startY: number; x: number; y: number; at: number; turns: number } | undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      if (press || !event.isPrimary || event.button !== 0) return;
+      // Links, buttons and text keep their own clicks and selection.
+      if ((event.target as Element).closest("a, button, input, code") || text?.contains(event.target as Node)) return;
+      const grabbed = anchor?.contains(event.target as Node) ?? false;
+      press = {
+        id: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, at: event.timeStamp,
+        turns: grabbed ? DRAG_TURN / Math.max(anchor!.getBoundingClientRect().width * ANCHOR_FILL, 1) : 0,
+      };
+      // Keep a drag that leaves the logo, and don't select the text it passes.
+      if (grabbed && event.pointerType !== "touch") {
+        event.preventDefault();
+        anchor!.setPointerCapture(event.pointerId);
+      }
+    };
     const onPointerMove = (event: PointerEvent) => {
+      if (press?.id === event.pointerId && press.turns > 0) {
+        const seconds = Math.max((event.timeStamp - press.at) / 1000, 1 / 240);
+        const turnX = (event.clientX - press.x) * press.turns;
+        const turnY = event.pointerType === "touch" ? 0 : (event.clientY - press.y) * press.turns * 0.5;
+        const tipped = Math.max(-MAX_TIP, Math.min(MAX_TIP, spin.y + turnY));
+        spin.x += turnX;
+        // Averaged over the last few moves, so a flick keeps its speed.
+        spin.speedX += (Math.max(-MAX_SPIN, Math.min(MAX_SPIN, turnX / seconds)) - spin.speedX) * 0.4;
+        spin.y = tipped;
+        spin.speedY = 0;
+        Object.assign(press, { x: event.clientX, y: event.clientY, at: event.timeStamp });
+      }
       // A finger has no hover, and a touch that scrolls the page should not leave a hole behind.
       if (event.pointerType === "touch") return;
-      const rect = canvas.getBoundingClientRect();
-      pointer.targetX = (((event.clientX - rect.left) / rect.width) * 2 - 1) * scene.aspect;
-      pointer.targetY = 1 - ((event.clientY - rect.top) / rect.height) * 2;
+      [pointer.targetX, pointer.targetY] = toView(event);
       pointer.targetActive = 1;
     };
+    const onPointerUp = (event: PointerEvent) => {
+      if (press?.id !== event.pointerId) return;
+      if (Math.hypot(event.clientX - press.startX, event.clientY - press.startY) < TAP_DISTANCE) {
+        const [x, y] = toView(event);
+        Object.assign(pulse, { x, y, age: 0, strength: 1 });
+      } else if (event.timeStamp - press.at > 80) {
+        // Held still before letting go: no flick.
+        spin.speedX = 0;
+      }
+      press = undefined;
+    };
     const onPointerLeave = () => { pointer.targetActive = 0; };
+    const onPointerCancel = () => {
+      press = undefined;
+      onPointerLeave();
+    };
+    let scrolled = window.scrollY;
+    const onScroll = () => {
+      const by = window.scrollY - scrolled;
+      scrolled = window.scrollY;
+      if (!loop || press) return;
+      spin.speedX = Math.max(-MAX_SPIN / 3, Math.min(MAX_SPIN / 3, spin.speedX + by * SCROLL_SPIN));
+    };
+    area.addEventListener("pointerdown", onPointerDown);
     area.addEventListener("pointermove", onPointerMove);
     area.addEventListener("pointerleave", onPointerLeave);
-    area.addEventListener("pointercancel", onPointerLeave);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    if (anchor) anchor.dataset.grab = "";
     onCleanup(() => {
+      area.removeEventListener("pointerdown", onPointerDown);
       area.removeEventListener("pointermove", onPointerMove);
       area.removeEventListener("pointerleave", onPointerLeave);
-      area.removeEventListener("pointercancel", onPointerLeave);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("scroll", onScroll);
+      if (anchor) delete anchor.dataset.grab;
     });
 
     const time = clock(gpu);
@@ -220,6 +284,16 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
       const idle = 1 - pointer.active;
       const swayX = Math.sin(elapsed * 0.23);
       const swayY = Math.sin(elapsed * 0.17);
+      if (!press?.turns) {
+        // Friction slows a spin; once it's slow, the logo swings round to face the reader again.
+        const home = Math.round(spin.x / (Math.PI * 2)) * Math.PI * 2;
+        const pull = Math.max(0, 1 - Math.abs(spin.speedX) / 5);
+        spin.speedX += ((home - spin.x) * 9 * pull - spin.speedX * (1.1 + 2.2 * pull)) * dt;
+        spin.speedY += (-spin.y * 22 - spin.speedY * 5) * dt;
+        spin.x += spin.speedX * dt;
+        spin.y += spin.speedY * dt;
+      }
+      pulse.age += dt;
       const tiltX = (across * pointer.active + swayX * 0.5 * idle) * MAX_TILT[0];
       const tiltY = (-up * pointer.active + swayY * 0.5 * idle) * MAX_TILT[1];
       tilt.x += (tiltX - tilt.x) * follow(2);
@@ -237,14 +311,14 @@ export function startHeroParticles(canvas: HTMLCanvasElement, options: HeroParti
         intro: Math.min(elapsed / INTRO_SECONDS, 1),
         pointer: [pointer.x, pointer.y],
         pointerActive: pointer.active,
-        tilt: [tilt.x, tilt.y],
+        tilt: [tilt.x + spin.x, tilt.y + spin.y],
+        pulse: [pulse.x, pulse.y, pulse.age, pulse.strength],
         pan: [pan.x, pan.y],
       });
       render(currentFrame);
     });
 
     // Only animate while the hero is on screen.
-    let loop: FrameLoopHandle | undefined;
     const visibility = new IntersectionObserver(([entry]) => {
       if (entry?.isIntersecting) {
         // A lost device stops the loop for good; the fallback is back by then.
@@ -292,13 +366,13 @@ function nextTask(): Promise<void> {
   return scheduler?.yield ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/** Draws the logo into pixels and samples its flow, then places the particles. */
-async function loadField({ logo, flow }: HeroParticlesOptions) {
+/** Draws the logo into pixels, then places the particles. */
+async function loadField(logo: string): Promise<ParticleField> {
   const { image, viewBox } = await loadLogo(logo);
   await nextTask();
 
   // Fit the logo into the square, keeping its shape.
-  const box = flow ? viewBoxSize(flow.viewBox) : viewBox ?? [image.naturalWidth || 1, image.naturalHeight || 1];
+  const box = viewBox ?? [image.naturalWidth || 1, image.naturalHeight || 1];
   const scale = RASTER / Math.max(box[0], box[1]);
   const offset = [(RASTER - box[0] * scale) / 2, (RASTER - box[1] * scale) / 2] as const;
   const raster = document.createElement("canvas");
@@ -309,10 +383,17 @@ async function loadField({ logo, flow }: HeroParticlesOptions) {
   context.drawImage(image, offset[0], offset[1], box[0] * scale, box[1] * scale);
   // Throws for a cross-origin logo without CORS; the caller leaves the fallback in place.
   const pixels: LogoPixels = context.getImageData(0, 0, RASTER, RASTER);
-  const stroke = flow ? sampleFlow(flow, scale, offset) : undefined;
   await nextTask();
 
-  return createParticleField(pixels, stroke ? { flow: stroke } : {});
+  const steps = particleFieldSteps(pixels);
+  for (;;) {
+    const until = performance.now() + STEP_BUDGET;
+    do {
+      const step = steps.next();
+      if (step.done) return step.value;
+    } while (performance.now() < until);
+    await nextTask();
+  }
 }
 
 /**
@@ -341,35 +422,4 @@ async function loadLogo(url: string): Promise<{ image: HTMLImageElement; viewBox
   const attribute = new DOMParser().parseFromString(source, "image/svg+xml").documentElement.getAttribute("viewBox");
   const [, , width, height] = attribute?.trim().split(/[\s,]+/).map(Number) ?? [];
   return width && height ? { image, viewBox: [width, height] } : { image };
-}
-
-function viewBoxSize(viewBox: HeroFlow["viewBox"]): readonly [number, number] {
-  return typeof viewBox === "number" ? [viewBox, viewBox] : viewBox;
-}
-
-/**
- * Samples the flow's SVG path with the browser's own geometry, in raster pixels. Each point costs
- * a walk along the path, so take one every few pixels: the field resamples the line evenly, and
- * straight chords this short sit well inside a pixel of any curve a logo has.
- */
-function sampleFlow(flow: HeroFlow, scale: number, offset: readonly [number, number]): FlowStroke {
-  const namespace = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(namespace, "svg");
-  const path = document.createElementNS(namespace, "path");
-  path.setAttribute("d", flow.path);
-  svg.append(path);
-  // Path geometry is only measured reliably while the element is in a document.
-  svg.style.cssText = "position:absolute;width:0;height:0;visibility:hidden";
-  document.body.append(svg);
-  try {
-    const length = path.getTotalLength();
-    const count = Math.min(Math.max(Math.ceil((length * scale) / FLOW_STEP), 2), FLOW_POINTS);
-    const points = Array.from({ length: count + 1 }, (_, i) => {
-      const point = path.getPointAtLength((i / count) * length);
-      return [offset[0] + point.x * scale, offset[1] + point.y * scale] as const;
-    });
-    return { points, width: flow.width * scale };
-  } finally {
-    svg.remove();
-  }
 }
