@@ -10,7 +10,7 @@ function run(args) {
   });
 }
 
-const directories = ["fixtures/blume-1.4.3", "fixtures/blume-1.6.4", "fixtures/blume-2.2.7"];
+const directories = ["fixtures/blume-1.4.3", "fixtures/blume-1.6.4", "fixtures/blume-2.3.2"];
 
 for (const directory of directories) {
   await run(["--dir", directory, "install", "--ignore-workspace", "--frozen-lockfile"]);
@@ -28,7 +28,7 @@ for (const directory of directories) {
   assert.match(html, /class="udocs-section-heading__rule"/);
   assert.doesNotMatch(html, /eyebrow/);
   // Only this fixture opts into the particle hero; the others prove a site without vgpu still builds.
-  if (directory.endsWith("2.2.7")) {
+  if (directory.endsWith("2.3.2")) {
     assert.match(html, /data-udocs-particles/);
     // GitHub is a small link in the hero, and both the related packages and the footer lead to the hub.
     assert.match(html, /class="udocs-hero__github" href="https:\/\/github\.com\/thebuilder\/fixture"/);
@@ -40,15 +40,21 @@ for (const directory of directories) {
     const head = html.slice(0, html.indexOf("</head>"));
     assert.match(head, /<script[^>]*src="https:\/\/e\.pageflock\.com\/s\.auto\.js"[^>]*>/);
     assert.match(head, /<script[^>]*data-site="fixture-thebuilder-dk"[^>]*>/);
+    // packageSoftware() describes the package on the homepage, for search engines and AI agents.
+    const jsonLd = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(head)[1]);
+    const software = jsonLd["@graph"].find((node) => node["@type"] === "SoftwareApplication");
+    assert.equal(software.name, "Fixture");
+    assert.equal(software.softwareRequirements, "Umbraco CMS 17 through 18.x");
+    assert.equal(software.downloadUrl, "https://www.nuget.org/packages/TheBuilder.Fixture");
     // The shared diagram style reaches the site's stylesheet through its theme.css import.
     const assets = `${directory}/.blume-verify/dist/_astro`;
     const sheets = (await readdir(assets)).filter((file) => file.endsWith(".css"));
     const css = (await Promise.all(sheets.map((file) => readFile(`${assets}/${file}`, "utf8")))).join("");
-    assert.match(css, /--udocs-diagram-fill/);
+    assert.match(css, /--udocs-diagram-quiet/);
   }
   else assert.doesNotMatch(html, /data-udocs-particles/);
   // 1.4.3 keeps the centered hero with its small logo; the others split it, and 1.6.4 draws its
-  // logo large beside the text, where 2.2.7's particles form instead.
+  // logo large beside the text, where 2.3.2's particles form instead.
   if (directory.endsWith("1.4.3")) {
     assert.match(html, /data-layout="centered"/);
     assert.match(html, /class="udocs-hero__logo"/);

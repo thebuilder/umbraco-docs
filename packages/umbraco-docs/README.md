@@ -6,7 +6,7 @@
 
 Shared, composable presentation and metadata contracts for TheBuilder's Umbraco package documentation. Product facts and product-specific content stay in each consumer repository.
 
-Works with Blume 1.4.3 and later, including Blume 2. Blume is an optional peer dependency, since only `PageShell` needs it. The fixtures in `fixtures/` build against Blume 1.4.3, 1.6.4, and 2.2.7.
+Works with Blume 1.4.3 and later, including Blume 2. Blume is an optional peer dependency, since only `PageShell` needs it. The fixtures in `fixtures/` build against Blume 1.4.3, 1.6.4, and 2.3.2.
 
 ## Consumer manifest
 
@@ -67,6 +67,20 @@ export default defineConfig({
 
 The accent has a shade per color mode, `#9a3fb8` in light and `#d794ee` in dark, and each meets WCAG AA as link text and with its button label, which Blume picks: white in light, dark in dark. It needs Blume 2. `DOCS_ACCENT` exports the two shades for other uses, such as the hub's own CSS.
 
+## Search engines and AI agents
+
+`packageSoftware()` turns the manifest into Blume's `seo.software`, which puts schema.org `SoftwareApplication` data on the homepage: what the package is, the Umbraco versions it needs, that it's free, and its NuGet, Marketplace and GitHub pages. It needs Blume 2.3:
+
+```ts
+import { packageSoftware } from "@thebuilder/umbraco-docs";
+import { defineConfig } from "blume";
+import { packageManifest } from "./umbraco-package";
+
+export default defineConfig({
+  seo: { software: packageSoftware(packageManifest) },
+});
+```
+
 ## Analytics
 
 Every docs site counts visits with [Pageflock](https://pageflock.com), in the thebuilder workspace, where each site has a Pageflock site of its own. Its ID is the site's domain with dots as dashes, such as `blur-thebuilder-dk`. Add `pageflock()` to `analytics` in `blume.config.ts`, next to any other adapters:
@@ -85,7 +99,7 @@ It loads Pageflock's script with automatic events on, so outbound links, file do
 
 ## Diagrams
 
-Blume turns a ` ```mermaid ` fence in an `.mdx` page into a [Mermaid](https://mermaid.js.org) diagram, and only loads Mermaid on pages that have one. Out of the box it uses Mermaid's own lavender and yellow. `styles/diagrams.css` repaints diagrams from the site's Blume tokens instead, so boxes take the family accent, notes and frames use the muted surface, and the text uses the body font, in both color modes. Import it at the top of the site's `theme.css`:
+Blume turns a ` ```mermaid ` fence in an `.mdx` page into a diagram. It draws [Mermaid](https://mermaid.js.org)'s syntax with [Pele](https://pele.run), and only loads Pele on pages that have a diagram. Out of the box the boxes are gray. `styles/diagrams.css` sets Pele's `--pele-*` variables from the site's Blume tokens instead, so boxes take the family accent, and notes, lifelines and frames stay quiet, in both color modes. It needs Blume 2.3, the first version with Pele. Import it at the top of the site's `theme.css`:
 
 ```css
 @import "@thebuilder/umbraco-docs/styles/diagrams.css";
