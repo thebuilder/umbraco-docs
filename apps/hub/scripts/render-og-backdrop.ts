@@ -38,11 +38,11 @@ const field = createParticleField({ data: logo.data, width: logo.info.width, hei
 const gpu = await init({ requiredLimits: { maxStorageBuffersInVertexStage: 1 } });
 const output = target(gpu, { size: [WIDTH * SCALE, HEIGHT * SCALE], label: "og-backdrop" });
 // The mark stands on the right, clear of the title and description on the left.
-const scene = createHeroScene(gpu, output, field, { height: 0.78, offset: [1.12, 0] });
+const scene = createHeroScene(gpu, output, field, { height: 0.7, offset: [1.22, 0.04] });
 scene.resize(SCALE);
 // A fixed moment: the mark settled, turned toward the text.
 scene.move({ time: 14, dt: 0, intro: 1, tilt: [-0.35, 0.12] });
-// The card's text block, bottom left; the dust steps back behind it.
+// The card's text block, bottom left; the stars step back behind it.
 scene.look({ dark: 1, fadeBottom: false, text: { min: [0.05, 0.5], max: [0.66, 0.9] } });
 await scene.compile();
 frame(gpu, (currentFrame) => scene.render(currentFrame));

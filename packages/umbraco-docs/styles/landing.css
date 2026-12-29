@@ -74,6 +74,9 @@
   /* The same box the particle logo fills. */
   .udocs-hero__art-logo { position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain; }
   .udocs-hero:has(> .udocs-particles) .udocs-hero__art-logo { display: none; }
+  /* The particle logo can be turned by dragging. On a touch screen, dragging up or down still scrolls. */
+  .udocs-hero__art[data-grab] { cursor: grab; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+  .udocs-hero__art[data-grab]:active { cursor: grabbing; }
   /* Without WebGPU, the still logo stands where the particles would form, in full. */
   .udocs-hero[data-layout="split"] .udocs-particles__fallback { top: calc(var(--udocs-particles-art-top, 0px) + 0.05 * var(--udocs-particles-art-height, 0px)); left: calc(var(--udocs-particles-art-left, 0px) + 0.05 * var(--udocs-particles-art-width, 0px)); width: calc(0.9 * var(--udocs-particles-art-width, 0px)); height: calc(0.9 * var(--udocs-particles-art-height, 0px)); opacity: 1; }
   @media (width <= 56rem) {

@@ -1,7 +1,7 @@
 // The particles that draw a logo. They sit on a rounded relief of the logo's solid shape, evenly
 // spread, each with the surface's direction and the logo's color at that point, so the shader can
-// light them like one solid object. A seeded generator makes every load look the same, and gives
-// every logo's particles the same count and character, so one logo can turn into another.
+// light them like one solid object. Around it goes a spiral galaxy, and behind both a sky of stars.
+// A seeded generator makes every load look the same.
 // Everything here is plain data, so the browser and Node build the same field.
 
 /** Floats per `Particle` in simulate.wgsl. */
@@ -10,19 +10,28 @@ export const PARTICLE_FLOATS = 20;
 export const SPRITE_FLOATS = 8;
 
 const KIND_LOGO = 1;
-const KIND_DUST = 2;
+const KIND_STAR = 2;
+const KIND_GALAXY = 3;
+const KIND_GAS = 4;
 // Pixels below this coverage are left out, so soft glow layers behind a logo don't form.
 const SOLID_ALPHA = 0.6;
-const LOGO_PARTICLES = 90_000;
-const DUST = 2200;
+const LOGO_PARTICLES = 100_000;
+const STARS = 3200;
+const GALAXY = 34_000;
+// Large, faint puffs along the arms, which fill the gaps between their stars.
+const GAS = 520;
+// How tightly the arms wind, and the share of the galaxy's stars that sit in its round core.
+const ARM_WINDING = 2.3;
+const CORE_SHARE = 0.16;
 // How far in from its edges the logo is rounded, as a share of its larger side.
 const BEVEL = 0.052;
-// One in this many particles lies on the back, which shows past the edges as the logo turns.
-const BACK_EVERY = 8;
 const SPARKLES = 0.006;
 // Steps of the R2 sequence, which spreads points evenly without lining them up in a grid.
 const STEP_X = 0.7548776662466927;
 const STEP_Y = 0.5698402909980532;
+// A slope has more surface than its outline shows, so each point on it gets up to this many
+// particles. Otherwise the logo would come apart when it turns.
+const STEEPEST = 8;
 
 /** RGBA pixels of the logo, as from `ImageData` or a raw decode. */
 export interface LogoPixels {
@@ -33,6 +42,8 @@ export interface LogoPixels {
 
 export interface ParticleField {
   readonly count: number;
+  /** The logo's own particles, which come first. The rest are the galaxy and the sky. */
+  readonly logoCount: number;
   readonly particles: Float32Array<ArrayBuffer>;
   /** The logo's solid bounds, in pixels. */
   readonly center: readonly [number, number];
@@ -171,7 +182,17 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
   const heights = yield* relief(solid, width, height, BEVEL * Math.max(spanX, spanY));
   const heightAt = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : heights[y * width + x]!);
 
-  const count = LOGO_PARTICLES + DUST;
+  // The height between pixels, so the surface has no steps.
+  const smoothAt = (x: number, y: number) => {
+    const left = Math.floor(x - 0.5);
+    const top = Math.floor(y - 0.5);
+    const across = x - 0.5 - left;
+    const down = y - 0.5 - top;
+    return (heightAt(left, top) * (1 - across) + heightAt(left + 1, top) * across) * (1 - down)
+      + (heightAt(left, top + 1) * (1 - across) + heightAt(left + 1, top + 1) * across) * down;
+  };
+
+  const count = LOGO_PARTICLES + STARS + GALAXY + GAS;
   const particles = new Float32Array(count * PARTICLE_FLOATS);
   const setColor = (o: number, pixel: number) => {
     particles[o + 8] = SRGB_TO_LINEAR[data[pixel * 4]!]!;
@@ -179,8 +200,6 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
     particles[o + 10] = SRGB_TO_LINEAR[data[pixel * 4 + 2]!]!;
   };
 
-  // Draw from the generator only for particles that are kept, and always the same number of times,
-  // so particle 500 of every logo has the same size, phase and start.
   const rand = random(0x55d0c5);
   for (let i = 0, n = 1; i < LOGO_PARTICLES; n++) {
     const x = minX + ((0.5 + n * STEP_X) % 1) * spanX;
@@ -188,53 +207,101 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
     const px = Math.floor(x);
     const py = Math.floor(y);
     const pixel = py * width + px;
+    if (n % 1024 === 0) yield undefined;
     if (!solid[pixel]) continue;
-    if (i % 1024 === 0) yield undefined;
-    const slopeX = (heightAt(px + 1, py) - heightAt(px - 1, py)) / 2;
-    const slopeY = (heightAt(px, py + 1) - heightAt(px, py - 1)) / 2;
-    const length = Math.hypot(slopeX, slopeY, 1);
-    const side = i % BACK_EVERY === BACK_EVERY - 1 ? -1 : 1;
-    const seed = rand();
-    const sparkle = rand() < SPARKLES ? 1 : 0;
-    const size = rand();
+    const slopeX = (smoothAt(x + 1, y) - smoothAt(x - 1, y)) / 2;
+    const slopeY = (smoothAt(x, y + 1) - smoothAt(x, y - 1)) / 2;
+    const steepness = Math.hypot(slopeX, slopeY, 1);
+    // The outline is a wall, from the front's edge to the back's.
+    const wall = !solid[pixel - 1] || !solid[pixel + 1] || !solid[pixel - width] || !solid[pixel + width];
+    const copies = Math.min(STEEPEST, wall ? STEEPEST : Math.floor(steepness + rand()));
+    for (let copy = 0; copy < copies && i < LOGO_PARTICLES; copy++, i++) {
+      // Half lie on the back. The shader moves those over to whichever side is in view.
+      const side = i % 2 === 0 ? 1 : -1;
+      const sparkle = rand() < SPARKLES ? 1 : 0;
+      const size = rand();
+      // How far up the wall it sits: the first at the top, the rest spread below it.
+      const up = wall && copy > 0 ? rand() : 1;
+      const shiftX = copy > 0 && !wall ? rand() - 0.5 : 0;
+      const shiftY = copy > 0 && !wall ? rand() - 0.5 : 0;
+      const length = Math.hypot(slopeX, slopeY, up);
 
-    const o = i * PARTICLE_FLOATS;
-    particles[o] = x;
-    particles[o + 1] = y;
-    particles[o + 2] = heights[pixel]! * side;
-    particles[o + 3] = KIND_LOGO;
-    particles[o + 4] = seed;
-    particles[o + 5] = sparkle ? 2.6 + size * 1.2 : 1.1 + size * 0.7;
-    particles[o + 6] = rand() * Math.PI * 2;
-    particles[o + 7] = sparkle;
-    setColor(o, pixel);
-    particles[o + 11] = 0.75 + rand() * 0.5;
-    // Where it starts, scattered over the hero, in -1..1.
-    particles[o + 12] = rand() * 2 - 1;
-    particles[o + 13] = rand() * 2 - 1;
-    // The surface's direction, y up.
-    particles[o + 16] = -slopeX / length;
-    particles[o + 17] = slopeY / length;
-    particles[o + 18] = side / length;
-    i++;
+      const o = i * PARTICLE_FLOATS;
+      particles[o] = x + shiftX;
+      particles[o + 1] = y + shiftY;
+      particles[o + 2] = smoothAt(x + shiftX, y + shiftY) * up * side;
+      particles[o + 3] = KIND_LOGO;
+      particles[o + 4] = rand();
+      particles[o + 5] = sparkle ? 2.6 + size * 1.2 : 1.1 + size * 0.7;
+      particles[o + 6] = rand() * Math.PI * 2;
+      particles[o + 7] = sparkle;
+      setColor(o, pixel);
+      particles[o + 11] = 0.75 + rand() * 0.5;
+      // Where it starts, scattered over the hero, in -1..1.
+      particles[o + 12] = rand() * 2 - 1;
+      particles[o + 13] = rand() * 2 - 1;
+      // The surface's direction, y up.
+      particles[o + 16] = -slopeX / length;
+      particles[o + 17] = slopeY / length;
+      particles[o + 18] = (up * side) / length;
+    }
   }
 
-  // Dust fills the rest of the hero at different depths, in the logo's own colors.
-  const dust = random(0x2f6b1d);
-  for (let i = LOGO_PARTICLES; i < count; i++) {
-    const depth = dust();
-    const o = i * PARTICLE_FLOATS;
-    particles[o + 2] = depth;
-    particles[o + 3] = KIND_DUST;
-    particles[o + 4] = dust();
-    particles[o + 5] = 0.7 + depth * 1.5;
-    particles[o + 6] = dust() * Math.PI * 2;
-    setColor(o, pixels[Math.floor(dust() * pixels.length)]!);
-    particles[o + 11] = 0.2 + dust() * 0.7 * depth;
-    particles[o + 12] = dust() * 2 - 1;
-    particles[o + 13] = dust() * 2 - 1;
-    particles[o + 18] = 1;
+  yield undefined;
+  const next = random(0x2f6b1d);
+  // Close enough to a normal distribution, between -1.5 and 1.5.
+  const bell = () => next() + next() + next() - 1.5;
+  const pick = () => pixels[Math.floor(next() * pixels.length)]!;
+  // Mixes a particle's color toward white, as hot stars are.
+  const whiten = (o: number, amount: number) => {
+    for (let c = 8; c < 11; c++) particles[o + c] = particles[o + c]! + (1 - particles[o + c]!) * amount;
+  };
+
+  // The sky: many faint stars and few bright ones, at different depths.
+  for (let i = 0; i < STARS; i++) {
+    const o = (LOGO_PARTICLES + i) * PARTICLE_FLOATS;
+    const magnitude = next() ** 7;
+    particles[o + 2] = next();
+    particles[o + 3] = KIND_STAR;
+    particles[o + 4] = next();
+    particles[o + 5] = 0.9 + magnitude * 2;
+    particles[o + 6] = next() * Math.PI * 2;
+    // The brightest few get the cross of light a telescope gives them.
+    particles[o + 7] = magnitude > 0.975 ? 1 : 0;
+    setColor(o, pick());
+    whiten(o, 0.25 + next() * 0.65);
+    particles[o + 11] = 0.16 + magnitude * 1.5;
+    particles[o + 12] = next() * 2 - 1;
+    particles[o + 13] = next() * 2 - 1;
   }
 
-  return { count, particles, center: [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2], size: [spanX, spanY] };
+  // The galaxy: radius and angle on its disc, both measured from the logo's center, then the height
+  // above the disc. Its two arms take the colors of the logo's two sides.
+  for (let i = 0; i < GALAXY + GAS; i++) {
+    if (i % 4096 === 0) yield undefined;
+    const o = (LOGO_PARTICLES + STARS + i) * PARTICLE_FLOATS;
+    const gas = i >= GALAXY;
+    const core = !gas && next() < CORE_SHARE;
+    const arm = next() < 0.5 ? 0 : 1;
+    const radius = core ? Math.abs(bell()) * 0.12 : Math.min(1.25, 0.1 - Math.log(1 - next() * (gas ? 0.88 : 0.96)) * 0.33);
+    // Most stars crowd an arm; the rest spread between them.
+    const loose = !gas && next() < 0.24;
+    const angle = core || loose
+      ? next() * Math.PI * 2
+      : arm * Math.PI + Math.log(radius / 0.1) * ARM_WINDING + bell() * (gas ? 0.36 : 0.44);
+    const bright = next() ** 10;
+    particles[o] = radius;
+    particles[o + 1] = angle;
+    particles[o + 2] = core ? bell() * 0.055 : bell() * (0.012 + radius * 0.012);
+    particles[o + 3] = gas ? KIND_GAS : KIND_GALAXY;
+    particles[o + 4] = next();
+    particles[o + 5] = gas ? 0.11 + next() * 0.1 : 0.8 + bright * 1.8;
+    particles[o + 6] = next() * Math.PI * 2;
+    const from = [pick(), pick(), pick()].sort((left, right) => (left % width) - (right % width));
+    setColor(o, from[arm * 2]!);
+    if (!gas) whiten(o, Math.max(0.65 * Math.exp(-radius * 5), bright * 0.7));
+    particles[o + 11] = gas ? Math.exp(-radius * 1.1) * 0.8 : (0.35 + next() * 0.6 + bright * 2) * Math.exp(-radius * 0.9);
+  }
+
+  return { count, logoCount: LOGO_PARTICLES, particles, center: [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2], size: [spanX, spanY] };
 }

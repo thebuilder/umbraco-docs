@@ -5,14 +5,12 @@
 interface Props {
   /** The logo to draw, usually the same image as the site's logo. */
   logo: string;
-  /** More logos. The particles turn into each of these in order, then back, while the hero is in view. */
-  turnsInto?: readonly string[];
 }
 
-const { logo, turnsInto } = Astro.props;
+const { logo } = Astro.props;
 ---
 
-<div class="udocs-particles" data-udocs-particles data-logo={logo} data-turns-into={turnsInto && JSON.stringify(turnsInto)} aria-hidden="true">
+<div class="udocs-particles" data-udocs-particles data-logo={logo} aria-hidden="true">
   <img class="udocs-particles__fallback" src={logo} alt="" decoding="async" />
   <canvas class="udocs-particles__canvas"></canvas>
 </div>
@@ -124,7 +122,6 @@ const { logo, turnsInto } = Astro.props;
 
       const stop = startHeroParticles(canvas, {
         logo,
-        ...(container.dataset.turnsInto ? { turnsInto: JSON.parse(container.dataset.turnsInto) } : {}),
         ...(text ? { text } : {}),
         ...(anchor ? { anchor } : {}),
         pointerArea: hero,

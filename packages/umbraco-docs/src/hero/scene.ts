@@ -4,7 +4,7 @@
 // output. The shaders ship prepared, so this needs no WGSL loader.
 
 import { compute, draw, effect, sampler, storage, target } from "vgpu";
-import type { Frame, Gpu, StorageBuffer, Target } from "vgpu";
+import type { Frame, Gpu, Target } from "vgpu";
 
 import { SPRITE_FLOATS, type ParticleField } from "./field.js";
 import * as shaders from "./shaders.generated.js";
@@ -16,10 +16,13 @@ export interface HeroMotion {
   intro?: number;
   pointer?: [number, number];
   pointerActive?: number;
-  /** How far the logo has turned into the one passed to `next`, from 0 to 1. */
-  morph?: number;
-  /** How far the logo turns, in radians: sideways, then up and down. */
+  /** How far the logo turns, in radians: sideways, then up and down. Any angle works. */
   tilt?: [number, number];
+  /** How far the galaxy has turned, and how its disc leans, in radians. */
+  galaxyTurn?: number;
+  lean?: [number, number];
+  /** A tap's shock wave: where it started, how many seconds ago, and how strong it is. */
+  pulse?: [number, number, number, number];
   /** Where the eye moves to; the star field slides past the logo in depth. */
   pan?: [number, number];
 }
@@ -49,10 +52,15 @@ export const CENTERED: HeroLayout = { height: 0.84, offset: [0, -0.02] };
 
 // The logo's larger side, in screen pixels, at which it draws all its particles. A smaller logo draws
 // fewer, in proportion to its area, down to MIN_KEEP, so it keeps the same density on screen. A
-// larger one brightens them instead, up to MAX_GAIN.
+// larger one brightens them instead, up to MAX_GAIN, and one below MIN_KEEP dims them.
 const FULL_DENSITY_SIZE = 400;
-const MIN_KEEP = 0.12;
+const MIN_KEEP = 0.2;
 const MAX_GAIN = 1.4;
+// The galaxy's radius, in logo sizes.
+const GALAXY_SIZE = 1.5;
+// The logo covers what is behind it with one in this many of its particles, drawn this much larger.
+const COVER_STEP = 3;
+const COVER_SCALE = 4;
 
 const HDR = "rgba16float" as const;
 const CLEAR = [0, 0, 0, 0] as const;
@@ -62,12 +70,8 @@ export type HeroScene = ReturnType<typeof createHeroScene>;
 
 /** `output` is a canvas surface, or an offscreen target for a still. */
 export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, layout: HeroLayout = CENTERED) {
-  // Two buffers take turns: one holds the logo on screen, the other the one it turns into. So going
-  // through many logos needs no more memory than two.
-  const bytes = field.particles.byteLength;
-  const shown = [storage(gpu, bytes, "read"), storage(gpu, bytes, "read")] as [StorageBuffer, StorageBuffer];
-  for (const buffer of shown) buffer.write(field.particles);
-  let next = field;
+  const particles = storage(gpu, field.particles.byteLength, "read");
+  particles.write(field.particles);
   const motion = storage(gpu, field.count * 16, "read-write");
   motion.write(new Float32Array(field.count * 4));
   const sprites = storage(gpu, field.count * SPRITE_FLOATS * 4, "read-write");
@@ -84,31 +88,41 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
   const simulate = compute(gpu, shaders.simulate, {
     label: "hero-simulate",
     set: {
-      particles: shown[0],
-      nextParticles: shown[1],
+      particles,
       motion,
       sprites,
       params: {
-        markCenter: field.center, nextCenter: field.center, markOffset: layout.offset, pointer: [0, 0], tilt: [0, 0], pan: [0, 0],
-        aspect: 1, markScale: 1, nextScale: 1, morph: 0, time: 0, dt: 0, intro: 1, dark: 1, pointerActive: 0,
-        pixelRatio: 1, count: field.count, keep: 1, gain: 1,
+        markCenter: field.center, markOffset: layout.offset, pointer: [0, 0], tilt: [0, 0], lean: [0, 0], pan: [0, 0],
+        aspect: 1, markScale: 1, galaxyRadius: 1, galaxyTurn: 0, pulse: [0, 0, 0, 0], time: 0, dt: 0, intro: 1, dark: 1, pointerActive: 0,
+        pixelRatio: 1, viewHeight: 1, count: field.count, keep: 1, gain: 1,
       },
     },
   });
-  const points = draw(gpu, {
+  // Back to front: the sky and the galaxy, then the logo, which covers what is behind it, then the
+  // galaxy's near stars.
+  const add = { src: "one", dst: "one" } as const;
+  const cover = { src: "zero", dst: "one-minus-src-alpha" } as const;
+  const around = { first: field.logoCount, step: 1, front: 0, scale: 1 };
+  const layers = [
+    { label: "sky", instances: field.count - field.logoCount, blend: add, view: around },
+    { label: "cover", instances: Math.floor(field.logoCount / COVER_STEP), blend: cover, view: { first: 0, step: COVER_STEP, front: 0, scale: COVER_SCALE } },
+    { label: "logo", instances: field.logoCount, blend: add, view: { ...around, first: 0 } },
+    { label: "near", instances: field.count - field.logoCount, blend: add, view: { ...around, front: 1 } },
+  ].map(({ label, instances, blend, view }) => draw(gpu, {
     shader: shaders.particles,
     vertices: 6,
-    instances: field.count,
-    blend: { color: { src: "one", dst: "one" }, alpha: { src: "one", dst: "one" } },
-    label: "hero-particles",
-    set: { sprites, view: { resolution: [1, 1] } },
-  });
+    instances,
+    blend: { color: blend, alpha: blend },
+    label: `hero-${label}`,
+    set: { sprites, view: { resolution: [1, 1], ...view } },
+  }));
   const bright = effect(gpu, shaders.bright, { label: "hero-bright", set: { samp, bright: { threshold: 0.06, knee: 0.4 } } });
   const blurs = [
     { src: near[0], dst: near[1], direction: [1, 0], spread: 1.3 },
     { src: near[1], dst: near[0], direction: [0, 1], spread: 1.3 },
     { src: near[0], dst: far[0], direction: [1, 0], spread: 2.2 },
-    { src: far[0], dst: far[1], direction: [0, 1], spread: 2.2 },
+    // Its source has half the pixels of the pass before, so half the spread reaches as far.
+    { src: far[0], dst: far[1], direction: [0, 1], spread: 1.1 },
   ].map((pass, i) => ({
     ...pass,
     effect: effect(gpu, shaders.blur, {
@@ -128,22 +142,21 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
 
   let aspect = 1;
   let pixelRatio = 1;
-  let morph = 0;
-  let shares = [1, 1] as [number, number];
-  // Two logos can differ in size, so what's drawn eases from one's density to the other's.
-  const density = () => {
-    const share = shares[0] + (shares[1] - shares[0]) * morph;
-    return { keep: Math.min(1, Math.max(MIN_KEEP, share)), gain: Math.min(MAX_GAIN, Math.max(1, share)) };
-  };
   // The mark keeps its share of the height, narrowed on portrait screens so it still fits.
   const fit = () => {
-    const scaleOf = ({ size }: ParticleField) => Math.min((2 * layout.height) / size[1], (2 * aspect * (layout.width ?? 0.875)) / size[0]);
+    const { size } = field;
+    const markScale = Math.min((2 * layout.height) / size[1], (2 * aspect * (layout.width ?? 0.875)) / size[0]);
+    const across = markScale * Math.max(...size);
     // How full the logo's own density is at its size here, by its larger side, so a wide logo
     // counts for as much as a tall one.
-    const shareOf = (logo: ParticleField) =>
-      ((scaleOf(logo) * Math.max(...logo.size) * output.size[1]) / 2 / pixelRatio / FULL_DENSITY_SIZE) ** 2;
-    shares = [shareOf(field), shareOf(next)];
-    simulate.set({ params: { aspect, markScale: scaleOf(field), nextScale: scaleOf(next), markOffset: layout.offset, ...density() } });
+    const share = ((across * output.size[1]) / 2 / pixelRatio / FULL_DENSITY_SIZE) ** 2;
+    const keep = Math.min(1, Math.max(MIN_KEEP, share));
+    simulate.set({
+      params: {
+        aspect, markScale, markOffset: layout.offset, galaxyRadius: across * GALAXY_SIZE,
+        keep, gain: Math.min(MAX_GAIN, share / keep),
+      },
+    });
   };
 
   return {
@@ -159,9 +172,9 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       scene.resize([width, height]);
       for (const half of near) half.resize(scaled(2));
       for (const quarter of far) quarter.resize(scaled(4));
-      simulate.set({ params: { pixelRatio } });
+      simulate.set({ params: { pixelRatio, viewHeight: height } });
       fit();
-      points.set({ view: { resolution: [width, height] } });
+      for (const layer of layers) layer.set({ view: { resolution: [width, height] } });
       bright.set({ src: scene });
       for (const pass of blurs) pass.effect.set({ src: pass.src, blur: { texel: pass.src.texelSize } });
       composite.set({ scene, bloomNear: near[0], bloomFar: far[1] });
@@ -173,29 +186,11 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       fit();
     },
 
-    /** Sets the logo that `move({ morph })` turns this one into. */
-    next(logo: ParticleField) {
-      next = logo;
-      morph = 0;
-      shown[1].write(logo.particles);
-      simulate.set({ params: { nextCenter: logo.center, morph: 0 } });
-      fit();
-    },
-
-    /** Makes the next logo the current one, once the change is complete. */
-    settle() {
-      field = next;
-      shown.reverse();
-      morph = 0;
-      simulate.set({ particles: shown[0], nextParticles: shown[1], params: { markCenter: field.center, morph: 0 } });
-      fit();
-    },
-
     /** Builds every pipeline up front, so the first frame does not hitch. */
     async compile() {
       await Promise.all([
         simulate.compile(),
-        points.compile(scene),
+        ...layers.map((layer) => layer.compile(scene)),
         bright.compile(near[0]),
         ...blurs.map((pass) => pass.effect.compile(pass.dst)),
         composite.compile(output),
@@ -203,8 +198,7 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     },
 
     move(values: HeroMotion) {
-      if (values.morph !== undefined) morph = values.morph;
-      simulate.set({ params: { ...values, ...density() } });
+      simulate.set({ params: { ...values } });
     },
 
     look({ dark, text, fadeBottom, textDim }: HeroLook) {
@@ -221,7 +215,9 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
 
     render(currentFrame: Frame) {
       currentFrame.computePass((pass) => pass.dispatch(simulate, Math.ceil(field.count / WORKGROUP)));
-      currentFrame.pass({ target: scene, clear: CLEAR }, (pass) => pass.draw(points));
+      currentFrame.pass({ target: scene, clear: CLEAR }, (pass) => {
+        for (const layer of layers) pass.draw(layer);
+      });
       currentFrame.pass({ target: near[0], clear: CLEAR }, (pass) => pass.draw(bright));
       for (const blur of blurs) currentFrame.pass({ target: blur.dst, clear: CLEAR }, (pass) => pass.draw(blur.effect));
       currentFrame.pass({ target: output, clear: CLEAR }, (pass) => pass.draw(composite));
