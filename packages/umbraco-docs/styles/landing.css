@@ -55,21 +55,17 @@
   .udocs-hero__accent { color: transparent; background: var(--udocs-gradient); background-clip: text; -webkit-background-clip: text; }
   .udocs-hero__description { max-width: 44rem; margin: 0; color: var(--udocs-muted-foreground); font-size: clamp(1.05rem, 1.6vw, 1.25rem); line-height: 1.65; text-wrap: balance; }
   .udocs-hero__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
-  .udocs-hero__meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 1.25rem; font-size: 0.875rem; }
-  .udocs-hero__compatibility { margin: 0; color: var(--udocs-muted-foreground); }
-  .udocs-hero__github { display: inline-flex; align-items: center; gap: 0.4rem; padding-block: 0.25rem; color: var(--udocs-muted-foreground); text-decoration: none; }
-  .udocs-hero .udocs-hero__github:hover { color: var(--udocs-foreground); text-decoration: underline; text-underline-offset: 0.2em; }
-  .udocs-hero__github:focus-visible { outline: 2px solid var(--udocs-accent); outline-offset: 3px; }
+  .udocs-hero__compatibility { margin: 0; color: var(--udocs-muted-foreground); font-size: 0.875rem; }
   /* Over the particles, the hero's secondary text is brighter than usual, and the particles dim
      behind it, so it keeps 4.5:1 even against the brightest of them. The buttons get a frosted
      backdrop, which an outlined button needs to stay legible there. */
-  .udocs-hero:has(> .udocs-particles) :is(.udocs-hero__description, .udocs-hero__compatibility, .udocs-hero__github) { color: color-mix(in oklab, var(--udocs-foreground) 82%, transparent); }
+  .udocs-hero:has(> .udocs-particles) :is(.udocs-hero__description, .udocs-hero__compatibility) { color: color-mix(in oklab, var(--udocs-foreground) 82%, transparent); }
   .udocs-hero:has(> .udocs-particles) .udocs-hero__actions > * { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   /* The split layout: the text on the left, the logo large on the right, where a particle logo
      forms too. Narrow screens put a smaller logo above the text. */
   .udocs-hero[data-layout="split"] .udocs-hero__inner { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 2rem clamp(2rem, 5vw, 4rem); }
   .udocs-hero[data-layout="split"] .udocs-hero__copy { align-items: flex-start; text-align: start; }
-  .udocs-hero[data-layout="split"] :is(.udocs-hero__actions, .udocs-hero__meta) { justify-content: flex-start; }
+  .udocs-hero[data-layout="split"] .udocs-hero__actions { justify-content: flex-start; }
   .udocs-hero__art { position: relative; align-self: stretch; min-height: 20rem; }
   /* The same box the particle logo fills. */
   .udocs-hero__art-logo { position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain; }
@@ -82,13 +78,15 @@
   @media (width <= 56rem) {
     .udocs-hero[data-layout="split"] .udocs-hero__inner { grid-template-columns: minmax(0, 1fr); }
     .udocs-hero[data-layout="split"] .udocs-hero__copy { align-items: center; text-align: center; }
-    .udocs-hero[data-layout="split"] :is(.udocs-hero__actions, .udocs-hero__meta) { justify-content: center; }
+    .udocs-hero[data-layout="split"] .udocs-hero__actions { justify-content: center; }
     .udocs-hero__art { order: -1; min-height: 0; height: clamp(9rem, 36vw, 15rem); }
   }
   /* On phones two or more action buttons share the full width of the text column, in equal parts, and the
      install command spans the same width below them, so every site lines up the same way whatever
      its button labels. Buttons too wide to share a row wrap, each onto its own full-width row. */
   @media (width <= 36rem) {
+    /* The versions are on the docs pages too, and a phone has no room to spare in the hero. */
+    .udocs-hero__compatibility { display: none; }
     .udocs-hero__copy > :is(.udocs-hero__actions, .udocs-install) { align-self: stretch; }
     .udocs-hero__actions > :not(:only-child) { flex: 1 1 0; }
     .udocs-hero__copy > .udocs-install code { flex: 1; text-align: start; }
@@ -148,8 +146,17 @@
   [data-udocs-motion="true"] [data-udocs-reveal] { opacity: 0; transform: translateY(0.75rem); transition: opacity 0.45s ease, transform 0.45s ease; }
   /* Only the way in waits. The stagger comes from the reveal behavior; a host can add an offset, for example to wait for its own intro. */
   [data-udocs-motion="true"] [data-udocs-visible="true"] { opacity: 1; transform: none; transition-delay: calc(var(--udocs-reveal-offset, 0ms) + var(--udocs-reveal-stagger, 0ms)); }
+  /* The hero is in view from the start, so it comes in with the first paint instead of waiting for the
+     reveal behavior to load, which left it empty for a second or more on a slow first visit. Not `both`: an opacity animation that
+     stays in effect cuts the buttons' backdrop blur off from the particles behind them. */
+  [data-udocs-motion="true"] .udocs-hero__inner [data-udocs-reveal] { opacity: 1; transform: none; transition: none; animation: udocs-hero-reveal 0.45s ease calc(var(--udocs-reveal-offset, 0ms) + var(--udocs-reveal-stagger, 0ms)) backwards; }
+  .udocs-hero__copy > :nth-child(2) { --udocs-reveal-stagger: 60ms; }
+  .udocs-hero__copy > :nth-child(3) { --udocs-reveal-stagger: 120ms; }
+  .udocs-hero__copy > :nth-child(4) { --udocs-reveal-stagger: 180ms; }
+  .udocs-hero__copy > :nth-child(n + 5) { --udocs-reveal-stagger: 240ms; }
+  @keyframes udocs-hero-reveal { from { opacity: 0; transform: translateY(0.75rem); } }
   @media (prefers-reduced-motion: reduce) {
-    [data-udocs-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
+    [data-udocs-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; animation: none !important; }
   }
 }
 

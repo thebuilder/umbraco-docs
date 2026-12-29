@@ -1,5 +1,6 @@
 import { defineUmbracoPackage, docsTheme, packageSoftware } from "@thebuilder/umbraco-docs";
 import { pageflock } from "@thebuilder/umbraco-docs/analytics";
+import { docsHeader } from "@thebuilder/umbraco-docs/header";
 import { defineConfig } from "blume";
 
 const fixture = defineUmbracoPackage({
@@ -19,9 +20,12 @@ const fixture = defineUmbracoPackage({
 export default defineConfig({
   title: "Fixture 2.3.2",
   description: "Compatibility fixture.",
+  github: { owner: "thebuilder", repo: "fixture" },
+  integrations: [docsHeader()],
   content: { root: "content" },
+  navigation: { tabs: [{ label: "Docs", path: "/", href: "/overview" }] },
   deployment: { site: "https://example.com" },
-  seo: { og: { enabled: false }, software: packageSoftware(fixture) },
+  seo: { og: { enabled: false }, software: packageSoftware(fixture), metatags: { "color-scheme": "light dark" } },
   analytics: [pageflock("fixture-thebuilder-dk")],
   theme: { ...docsTheme, mode: "system" },
 });

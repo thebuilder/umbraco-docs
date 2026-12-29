@@ -30,8 +30,20 @@ for (const directory of directories) {
   // Only this fixture opts into the particle hero; the others prove a site without vgpu still builds.
   if (directory.endsWith("2.3.2")) {
     assert.match(html, /data-udocs-particles/);
-    // GitHub is a small link in the hero, and both the related packages and the footer lead to the hub.
-    assert.match(html, /class="udocs-hero__github" href="https:\/\/github\.com\/thebuilder\/fixture"/);
+    // docsHeader() links the repository in the header of the landing page and the docs pages, and
+    // the hero has no link of its own.
+    const docsHtml = await readFile(`${directory}/.blume-verify/dist/overview/index.html`, "utf8");
+    for (const page of [html, docsHtml]) {
+      const header = page.slice(page.indexOf("data-blume-header"), page.indexOf("</header>"));
+      assert.equal(header.match(/href="https:\/\/github\.com\/thebuilder\/fixture"/g)?.length, 1);
+      assert.match(header, /data-blume-search-open/);
+    }
+    // The landing page's menu lists the docs pages too, not only the tabs.
+    const drawer = html.slice(html.indexOf('id="blume-nav-drawer"'), html.indexOf("</aside>"));
+    assert.match(drawer, /href="\/guide"/);
+    const hero = html.slice(html.indexOf('class="udocs-hero"'), html.indexOf("</section>"));
+    assert.doesNotMatch(hero, /github\.com/);
+    // Both the related packages and the footer lead to the hub.
     assert.equal(html.match(/href="https:\/\/umbraco\.thebuilder\.dk\/"/g)?.length, 2);
     const footer = html.slice(html.indexOf('class="udocs-footer"'));
     assert.match(footer, />NuGet<[\s\S]*>Marketplace</);

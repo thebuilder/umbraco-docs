@@ -9,7 +9,8 @@ export function initializeUmbracoDocs(root: ParentNode = document): void {
   for (const landing of root.querySelectorAll<HTMLElement>("[data-udocs-root]")) {
     if (initialized.has(landing)) continue;
     initialized.add(landing);
-    const reveals = landing.querySelectorAll<HTMLElement>("[data-udocs-reveal]");
+    // The hero reveals in CSS (landing.css), so it doesn't wait for this to load.
+    const reveals = landing.querySelectorAll<HTMLElement>("[data-udocs-reveal]:not(.udocs-hero__inner *)");
     // LandingRoot hid the reveal targets before first paint. If this ran too late, it already gave
     // up and showed them, and hiding them again now would fade visible content out.
     const gaveUp = landing.dataset.udocsMotion === "false";
