@@ -147,8 +147,9 @@
   /* Only the way in waits. The stagger comes from the reveal behavior; a host can add an offset, for example to wait for its own intro. */
   [data-udocs-motion="true"] [data-udocs-visible="true"] { opacity: 1; transform: none; transition-delay: calc(var(--udocs-reveal-offset, 0ms) + var(--udocs-reveal-stagger, 0ms)); }
   /* The hero is in view from the start, so it comes in with the first paint instead of waiting for the
-     reveal behavior to load, which left it empty for a second or more on a slow first visit. */
-  [data-udocs-motion="true"] .udocs-hero__inner [data-udocs-reveal] { opacity: 1; transform: none; transition: none; animation: udocs-hero-reveal 0.45s ease calc(var(--udocs-reveal-offset, 0ms) + var(--udocs-reveal-stagger, 0ms)) both; }
+     reveal behavior to load, which left it empty for a second or more on a slow first visit. Not `both`: an opacity animation that
+     stays in effect cuts the buttons' backdrop blur off from the particles behind them. */
+  [data-udocs-motion="true"] .udocs-hero__inner [data-udocs-reveal] { opacity: 1; transform: none; transition: none; animation: udocs-hero-reveal 0.45s ease calc(var(--udocs-reveal-offset, 0ms) + var(--udocs-reveal-stagger, 0ms)) backwards; }
   .udocs-hero__copy > :nth-child(2) { --udocs-reveal-stagger: 60ms; }
   .udocs-hero__copy > :nth-child(3) { --udocs-reveal-stagger: 120ms; }
   .udocs-hero__copy > :nth-child(4) { --udocs-reveal-stagger: 180ms; }
