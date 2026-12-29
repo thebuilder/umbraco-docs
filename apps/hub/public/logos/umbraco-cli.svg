@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" aria-hidden="true">
+  <!-- A command prompt in the family's palette: a blue chevron, and a pink cursor on the line after it. -->
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
+    <path id="chevron" d="M52 64L116 128L52 192"/>
+    <path id="cursor" d="M140 192H208"/>
+  </defs>
+  <g fill="none" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" opacity=".42" filter="url(#glow)">
+    <use href="#chevron" stroke="#60a5fa"/><use href="#cursor" stroke="#ed63ad"/>
+  </g>
+  <g fill="none" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" opacity=".92">
+    <use href="#chevron" stroke="#60a5fa"/><use href="#cursor" stroke="#ed63ad"/>
+  </g>
+</svg>
