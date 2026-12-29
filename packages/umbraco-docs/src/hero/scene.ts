@@ -1,7 +1,7 @@
 // The GPU half of the particle hero, shared by the page (browser.ts) and anything that renders it
 // offscreen, such as an Open Graph backdrop. Each frame runs simulate (compute) → particles
-// (additive points into an HDR target) → bloom (half and quarter resolution) → haze (quarter
-// resolution) → composite into the output. The shaders ship prepared, so this needs no WGSL loader.
+// (additive points into an HDR target) → bloom (half and quarter resolution) → composite into the
+// output. The shaders ship prepared, so this needs no WGSL loader.
 
 import { compute, draw, effect, sampler, storage, target } from "vgpu";
 import type { Frame, Gpu, Target } from "vgpu";
@@ -112,17 +112,6 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       set: { samp, blur: { texel: [1, 1], direction: pass.direction, spread: pass.spread } },
     }),
   }));
-  const sky = target(gpu, { size: scaled(4), format: HDR });
-  const haze = effect(gpu, shaders.haze, {
-    label: "hero-haze",
-    set: {
-      params: {
-        aspect: 1, pan: [0, 0], intro: 1, markOffset: layout.offset, markRadius: 1,
-        tintLeft: field.tints[0], tintRight: field.tints[1],
-      },
-    },
-  });
-  let dark = 1;
   const composite = effect(gpu, shaders.composite, {
     label: "hero-composite",
     set: {
@@ -143,7 +132,6 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
     // How full the logo's own density is at its size here, by its larger side, so a wide logo
     // counts for as much as a tall one.
     const share = ((across * output.size[1]) / 2 / pixelRatio / FULL_DENSITY_SIZE) ** 2;
-    haze.set({ params: { aspect, markOffset: layout.offset, markRadius: across / 2 } });
     const keep = Math.min(1, Math.max(MIN_KEEP, share));
     simulate.set({
       params: {
@@ -166,13 +154,12 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       scene.resize([width, height]);
       for (const half of near) half.resize(scaled(2));
       for (const quarter of far) quarter.resize(scaled(4));
-      sky.resize(scaled(4));
       simulate.set({ params: { pixelRatio } });
       fit();
       points.set({ view: { resolution: [width, height] } });
       bright.set({ src: scene });
       for (const pass of blurs) pass.effect.set({ src: pass.src, blur: { texel: pass.src.texelSize } });
-      composite.set({ scene, bloomNear: near[0], bloomFar: far[1], haze: sky });
+      composite.set({ scene, bloomNear: near[0], bloomFar: far[1] });
     },
 
     /** Moves or resizes the mark within the output. */
@@ -188,25 +175,19 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
         points.compile(scene),
         bright.compile(near[0]),
         ...blurs.map((pass) => pass.effect.compile(pass.dst)),
-        haze.compile(sky),
         composite.compile(output),
       ]);
     },
 
     move(values: HeroMotion) {
       simulate.set({ params: { ...values } });
-      const { pan, intro } = values;
-      haze.set({ params: { ...(pan === undefined ? {} : { pan }), ...(intro === undefined ? {} : { intro }) } });
     },
 
-    look({ dark: shade, text, fadeBottom, textDim }: HeroLook) {
-      if (shade !== undefined) {
-        dark = shade;
-        simulate.set({ params: { dark } });
-      }
+    look({ dark, text, fadeBottom, textDim }: HeroLook) {
+      if (dark !== undefined) simulate.set({ params: { dark } });
       composite.set({
         params: {
-          ...(shade === undefined ? {} : { dark }),
+          ...(dark === undefined ? {} : { dark }),
           ...(text === undefined ? {} : { textMin: text.min, textMax: text.max }),
           ...(fadeBottom === undefined ? {} : { fade: fadeBottom ? 1 : 0 }),
           ...(textDim === undefined ? {} : { textDim }),
@@ -219,7 +200,6 @@ export function createHeroScene(gpu: Gpu, output: Target, field: ParticleField, 
       currentFrame.pass({ target: scene, clear: CLEAR }, (pass) => pass.draw(points));
       currentFrame.pass({ target: near[0], clear: CLEAR }, (pass) => pass.draw(bright));
       for (const blur of blurs) currentFrame.pass({ target: blur.dst, clear: CLEAR }, (pass) => pass.draw(blur.effect));
-      if (dark > 0) currentFrame.pass({ target: sky, clear: CLEAR }, (pass) => pass.draw(haze));
       currentFrame.pass({ target: output, clear: CLEAR }, (pass) => pass.draw(composite));
     },
   };

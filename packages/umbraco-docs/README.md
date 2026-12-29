@@ -95,7 +95,7 @@ Use a diagram where a page explains a flow or a choice that's hard to follow in 
 
 ## Particle hero
 
-`HeroParticles` builds the site's logo out of WebGPU particles, as on [umbraco.thebuilder.dk](https://umbraco.thebuilder.dk). The particles swirl in from a scattered sky and settle into a solid, rounded logo in its own colors. Far behind it is a sky of stars with a faint band across it in the logo's colors, which slides past in parallax as the pointer moves. The sky stays clear around the logo. The logo turns toward the pointer, which also moves the light across it. In the split layout, dragging spins it, by touch too. A tap or click sends out a shock wave that scatters the particles before they settle again, and scrolling the page gives the logo a slight turn. Put it in the hero's `background` slot. Package docs sites use the split layout, so the logo forms beside the text instead of behind it:
+`HeroParticles` builds the site's logo out of WebGPU particles, as on [umbraco.thebuilder.dk](https://umbraco.thebuilder.dk). The particles swirl in from a scattered sky and settle into a solid, rounded logo in its own colors. Far behind it is a sky of faint and bright stars, which slides past in parallax as the pointer moves. The sky stays clear around the logo. The logo turns toward the pointer, which also moves the light across it. In the split layout, dragging spins it, by touch too. A tap or click sends out a shock wave that scatters the particles before they settle again, and scrolling the page gives the logo a slight turn. Put it in the hero's `background` slot. Package docs sites use the split layout, so the logo forms beside the text instead of behind it:
 
 ```astro
 ---

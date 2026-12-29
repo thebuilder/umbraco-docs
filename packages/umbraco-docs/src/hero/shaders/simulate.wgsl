@@ -7,7 +7,6 @@
 
 struct Particle {
   // Kind (w) 1 is the logo: position on it and height above its plane. 2 is a star: z is its depth.
-  // 3 is a star in the band across the sky: how far along it (-1..1), and off its middle.
   a: vec4f,
   // seed, size in px, phase, sparkle
   b: vec4f,
@@ -67,11 +66,7 @@ struct Params {
 const CAMERA = 2.6;
 // How much thicker the logo is than its relief, so it holds up when it turns on its side.
 const THICKNESS = 1.5;
-// The band's place, the same as in composite.wgsl: its slope across the sky, in radians, and how wide it is, in view units.
-const BAND_SLOPE = 0.5;
-const BAND_WIDTH = 0.5;
-const BAND_DEPTH = -0.9;
-// How far the stars reaches in front of and behind the logo's plane.
+// How far the stars reach in front of and behind the logo's plane.
 const SKY_DEPTH = 1.6;
 // How far each layer of stars reaches past the edges of the view, so the parallax never brings an
 // edge into view.
@@ -108,9 +103,7 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
     return;
   }
   let particle = particles[index];
-  let kind = particle.a.w;
-  let isLogo = kind < 1.5;
-  let isStar = kind > 1.5 && kind < 2.5;
+  let isLogo = particle.a.w < 1.5;
   // A small logo draws only some of its particles, picked evenly by index, so its surface keeps
   // its grain instead of packing into a flat glow. The sky fills the
   // screen, so its stars all stay.
@@ -131,7 +124,7 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
 
   let size = particle.b.y * params.pixelRatio;
 
-  if (isStar) {
+  if (!isLogo) {
     // Stars drift slowly through the hero and wrap around, nearer ones faster. Each layer is
     // spread to fill the view at its own depth, so near and far stars are as dense on screen.
     let depth = particle.a.z;
@@ -144,13 +137,6 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
     color = particle.c.rgb;
     // Stars twinkle, each at its own pace.
     gain = mix(1.0, 0.72 + 0.28 * sin(t * (0.7 + seed * 1.6) + phase), params.dark);
-  } else if (!isLogo) {
-    // The band lies far behind the logo, across the whole view.
-    let spread = (CAMERA - BAND_DEPTH) / CAMERA;
-    let reach = length(vec2f(params.aspect, 1.0)) + SKY_MARGIN;
-    p = vec3f(rotate(vec2f(particle.a.x * reach, particle.a.y * BAND_WIDTH), BAND_SLOPE) * spread, BAND_DEPTH);
-    alpha = smoothstep(0.0, 0.8, params.intro) * mix(0.35, 1.0, params.dark);
-    color = particle.c.rgb;
   } else {
     // A little life even at rest.
     let drift = vec2f(sin(t * 0.63 + phase), cos(t * 0.49 + phase * 1.7)) * 0.2;
@@ -236,6 +222,6 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3u) {
   let ndc = (screen + offset) / vec2f(params.aspect, 1.0);
   let drawn = size * perspective * mix(1.0, 0.55, lightSparkle);
   // The cross of light is wider than the star itself.
-  let spike = select(0.0, sparkle * params.dark, isStar);
+  let spike = select(sparkle * params.dark, 0.0, isLogo);
   sprites[index] = Sprite(ndc, drawn * (1.0 + spike * 9.0), alpha, mix(color, vec3f(1.0), hot) * brightness, spike);
 }

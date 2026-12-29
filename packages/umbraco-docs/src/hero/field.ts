@@ -1,7 +1,6 @@
 // The particles that draw a logo. They sit on a rounded relief of the logo's solid shape, evenly
 // spread, each with the surface's direction and the logo's color at that point, so the shader can
-// light them like one solid object. Behind it is a sky of stars with a
-// distant band of them across it, as our own galaxy looks at night.
+// light them like one solid object. Behind it is a sky of stars.
 // A seeded generator makes every load look the same.
 // Everything here is plain data, so the browser and Node build the same field.
 
@@ -12,12 +11,10 @@ export const SPRITE_FLOATS = 8;
 
 const KIND_LOGO = 1;
 const KIND_STAR = 2;
-const KIND_BAND = 3;
 // Pixels below this coverage are left out, so soft glow layers behind a logo don't form.
 const SOLID_ALPHA = 0.6;
 const LOGO_PARTICLES = 100_000;
 const STARS = 3200;
-const BAND = 12_000;
 // How far in from its edges the logo is rounded, as a share of its larger side.
 const BEVEL = 0.052;
 const SPARKLES = 0.006;
@@ -35,12 +32,8 @@ export interface LogoPixels {
   readonly height: number;
 }
 
-type Color = readonly [number, number, number];
-
 export interface ParticleField {
   readonly count: number;
-  /** The average colors of the logo's left and right thirds, in linear light, for the haze in the sky. */
-  readonly tints: readonly [Color, Color];
   readonly particles: Float32Array<ArrayBuffer>;
   /** The logo's solid bounds, in pixels. */
   readonly center: readonly [number, number];
@@ -189,7 +182,7 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
       + (heightAt(left, top + 1) * (1 - across) + heightAt(left + 1, top + 1) * across) * down;
   };
 
-  const count = LOGO_PARTICLES + STARS + BAND;
+  const count = LOGO_PARTICLES + STARS;
   const particles = new Float32Array(count * PARTICLE_FLOATS);
   const setColor = (o: number, pixel: number) => {
     particles[o + 8] = SRGB_TO_LINEAR[data[pixel * 4]!]!;
@@ -246,8 +239,6 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
 
   yield undefined;
   const next = random(0x2f6b1d);
-  // Close enough to a normal distribution, between -1.5 and 1.5.
-  const bell = () => next() + next() + next() - 1.5;
   const pick = () => pixels[Math.floor(next() * pixels.length)]!;
   // Mixes a particle's color toward white, as hot stars are.
   const whiten = (o: number, amount: number) => {
@@ -272,42 +263,5 @@ export function* particleFieldSteps(logo: LogoPixels): Steps<ParticleField> {
     particles[o + 13] = next() * 2 - 1;
   }
 
-  // The band: how far along it, from end to end, and how far off its middle line. Its density comes
-  // and goes along the way, and a darker lane splits it, so it looks grown rather than drawn.
-  for (let i = 0; i < BAND; i++) {
-    if (i % 4096 === 0) yield undefined;
-    let along: number, across: number, density: number;
-    do {
-      along = next() * 2 - 1;
-      across = bell() * 0.8;
-      const lane = across - 0.1 * Math.sin(along * 5 + 1) - 0.04 * Math.sin(along * 17);
-      density = (0.55 + 0.3 * Math.sin(along * 4.1 + 0.6) + 0.15 * Math.sin(along * 11 + across * 6))
-        * (1 - 0.75 * Math.exp(-((lane / 0.1) ** 2)));
-    } while (next() > density);
-    const o = (LOGO_PARTICLES + STARS + i) * PARTICLE_FLOATS;
-    const bright = next() ** 12;
-    particles[o] = along;
-    particles[o + 1] = across;
-    particles[o + 3] = KIND_BAND;
-    particles[o + 4] = next();
-    particles[o + 5] = 0.7 + bright * 1.2;
-    particles[o + 6] = next() * Math.PI * 2;
-    setColor(o, pick());
-    whiten(o, 0.2 + next() * 0.6);
-    particles[o + 11] = 0.2 + next() * 0.4 + bright;
-  }
-
-  const tint = (from: number, to: number): Color => {
-    const sum: [number, number, number] = [0, 0, 0];
-    let found = 0;
-    for (const pixel of pixels) {
-      const across = ((pixel % width) - minX) / spanX;
-      if (across < from || across > to) continue;
-      for (let c = 0; c < 3; c++) sum[c] = sum[c]! + SRGB_TO_LINEAR[data[pixel * 4 + c]!]!;
-      found++;
-    }
-    return found ? [sum[0] / found, sum[1] / found, sum[2] / found] : tint(0, 1);
-  };
-
-  return { count, tints: [tint(0, 1 / 3), tint(2 / 3, 1)], particles, center: [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2], size: [spanX, spanY] };
+  return { count, particles, center: [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2], size: [spanX, spanY] };
 }
