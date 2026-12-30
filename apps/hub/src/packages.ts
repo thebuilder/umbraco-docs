@@ -171,8 +171,8 @@ export const packageGroups: readonly PackageGroup[] = [
       }),
       defineUmbracoPackage({
         id: "thebuilder.umbraco-cli",
-        name: "Umbraco CLI",
-        summary: "Read and change an Umbraco site from the command line, for coding agents and for people.",
+        name: "umb",
+        summary: "A CLI for Umbraco. Read and change content, media and types, for coding agents and for people.",
         links: {
           docs: "https://umbraco-cli.thebuilder.dk/",
           npm: "https://www.npmjs.com/package/@thebuilder/umbraco-cli",
