@@ -112,19 +112,20 @@ export default defineConfig({
 
 ## Analytics
 
-Every docs site counts visits with [Pageflock](https://pageflock.com), in the thebuilder workspace, where each site has a Pageflock site of its own. Its ID is the site's domain with dots as dashes, such as `blur-thebuilder-dk`. Add `pageflock()` to `analytics` in `blume.config.ts`, next to any other adapters:
+Every docs site counts visits with [Pageflock](https://pageflock.com), in the thebuilder workspace, where each site has a Pageflock site of its own. Its ID is the site's domain with dots as dashes, such as `blur-thebuilder-dk`. Add `pageflock()` to `analytics` in `blume.config.ts`:
 
 ```ts
 import { pageflock } from "@thebuilder/umbraco-docs/analytics";
 import { defineConfig } from "blume";
-import { vercel } from "blume/analytics";
 
 export default defineConfig({
-  analytics: [vercel(), pageflock("blur-thebuilder-dk")],
+  analytics: [pageflock("blur-thebuilder-dk")],
 });
 ```
 
-It loads Pageflock's script with automatic events on, so outbound links, file downloads and 404s count too. It needs Blume 2. `PAGEFLOCK_SCRIPT_SRC` exports the script's URL for a site that isn't built with Blume, such as the hub.
+Don't add Blume's `vercel()` adapter. It puts a `<vercel-analytics>` element in the page's head, where HTML doesn't allow one, so the browser moves the stylesheets after it to the body, and Safari shows the page without styles for a moment on a first visit.
+
+`pageflock()` loads Pageflock's script with automatic events on, so outbound links, file downloads and 404s count too. It needs Blume 2. `PAGEFLOCK_SCRIPT_SRC` exports the script's URL for a site that isn't built with Blume, such as the hub.
 
 ## Diagrams
 
