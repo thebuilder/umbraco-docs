@@ -100,6 +100,8 @@ export default defineConfig({
 
 It needs Blume 2, and the GitHub icon needs search to be on. On phones it also leaves the logo out of the header, so the site's name has room.
 
+It also fixes the page head for sites with `vercel()` in `analytics`. Vercel's component puts a `<vercel-analytics>` element in the head, which ends the head early and moves the stylesheets to the body, and Safari then shows the page without styles for a moment on a first visit. `docsHeader()` tracks the same visits without that element.
+
 ## Dark mode on a slow first visit
 
 Until its styles have loaded, a page is white, also for visitors in dark mode. Tell the browser up front that the site has both, and it waits on a dark page instead:

@@ -1,0 +1,44 @@
+---
+// Vercel Web Analytics for Blume's <head>, in place of @vercel/analytics/astro. That one renders a
+// <vercel-analytics> element, which HTML doesn't allow in the head: the parser ends the head there,
+// the stylesheets that follow land in the body, and Safari paints the page without them on a first
+// visit. A <meta> carries the same data and may stand in the head. docsHeader() swaps it in.
+const { ...props } = Astro.props;
+---
+
+<meta
+  name="udocs-vercel-analytics"
+  data-props={JSON.stringify(props)}
+  data-params={JSON.stringify(Astro.params)}
+  data-pathname={Astro.url.pathname}
+/>
+
+<script>
+  import { computeRoute, inject, pageview } from "@vercel/analytics";
+
+  // Vercel sets these two at build time, so they have to be written out in full to be replaced.
+  const basePath = import.meta.env.PUBLIC_VERCEL_OBSERVABILITY_BASEPATH as string | undefined;
+  const clientConfig = import.meta.env.PUBLIC_VERCEL_OBSERVABILITY_CLIENT_CONFIG as string | undefined;
+
+  const track = () => {
+    const data = document.querySelector<HTMLMetaElement>('meta[name="udocs-vercel-analytics"]')?.dataset;
+    if (!data) return;
+    inject(
+      {
+        ...JSON.parse(data.props ?? "{}"),
+        disableAutoTrack: true,
+        framework: "astro",
+        basePath,
+        // Blume's consent layer sets this, to hold events until the reader allows them.
+        beforeSend: (window as { webAnalyticsBeforeSend?: never }).webAnalyticsBeforeSend,
+      },
+      clientConfig,
+    );
+    const path = data.pathname ?? "";
+    pageview({ route: computeRoute(path, JSON.parse(data.params ?? "{}")), path });
+  };
+
+  // The script runs once; the client router then swaps in each page's own <meta>.
+  track();
+  document.addEventListener("astro:after-swap", track);
+</script>
