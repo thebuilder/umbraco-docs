@@ -12,7 +12,7 @@ export { PAGEFLOCK_SCRIPT_SRC };
  * ```ts
  * import { pageflock } from "@thebuilder/umbraco-docs/analytics";
  *
- * export default defineConfig({ analytics: [vercel(), pageflock("blur-thebuilder-dk")] });
+ * export default defineConfig({ analytics: [pageflock("blur-thebuilder-dk")] });
  * ```
  */
 export const pageflock = (site: string) =>

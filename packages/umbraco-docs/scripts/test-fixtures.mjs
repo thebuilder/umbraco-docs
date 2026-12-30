@@ -52,18 +52,6 @@ for (const directory of directories) {
     const head = html.slice(0, html.indexOf("</head>"));
     assert.match(head, /<script[^>]*src="https:\/\/e\.pageflock\.com\/s\.auto\.js"[^>]*>/);
     assert.match(head, /<script[^>]*data-site="fixture-thebuilder-dk"[^>]*>/);
-    // An element the head doesn't allow ends it early, which moves the stylesheets after it to the
-    // body, and Safari then paints the page unstyled. vercel() brings one unless docsHeader() swaps it.
-    for (const page of [html, docsHtml]) {
-      const tags = page
-        .slice(page.indexOf("<head>") + 6, page.indexOf("</head>"))
-        .replace(/<!--.*?-->/gs, "")
-        .replace(/<(script|style|title)\b([^>]*)>.*?<\/\1>/gs, "<$1$2>")
-        .matchAll(/<([a-z][\w-]*)/g);
-      const names = new Set([...tags].map((match) => match[1]));
-      assert.deepEqual([...names].filter((name) => !["base", "link", "meta", "script", "style", "title"].includes(name)), []);
-      assert.match(page, /<meta name="udocs-vercel-analytics"/);
-    }
     // packageSoftware() describes the package on the homepage, for search engines and AI agents.
     const jsonLd = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(head)[1]);
     const software = jsonLd["@graph"].find((node) => node["@type"] === "SoftwareApplication");

@@ -100,8 +100,6 @@ export default defineConfig({
 
 It needs Blume 2, and the GitHub icon needs search to be on. On phones it also leaves the logo out of the header, so the site's name has room.
 
-It also fixes the page head for sites with `vercel()` in `analytics`. Vercel's component puts a `<vercel-analytics>` element in the head, which ends the head early and moves the stylesheets to the body, and Safari then shows the page without styles for a moment on a first visit. `docsHeader()` tracks the same visits without that element.
-
 ## Dark mode on a slow first visit
 
 Until its styles have loaded, a page is white, also for visitors in dark mode. Tell the browser up front that the site has both, and it waits on a dark page instead:
@@ -114,19 +112,20 @@ export default defineConfig({
 
 ## Analytics
 
-Every docs site counts visits with [Pageflock](https://pageflock.com), in the thebuilder workspace, where each site has a Pageflock site of its own. Its ID is the site's domain with dots as dashes, such as `blur-thebuilder-dk`. Add `pageflock()` to `analytics` in `blume.config.ts`, next to any other adapters:
+Every docs site counts visits with [Pageflock](https://pageflock.com), in the thebuilder workspace, where each site has a Pageflock site of its own. Its ID is the site's domain with dots as dashes, such as `blur-thebuilder-dk`. Add `pageflock()` to `analytics` in `blume.config.ts`:
 
 ```ts
 import { pageflock } from "@thebuilder/umbraco-docs/analytics";
 import { defineConfig } from "blume";
-import { vercel } from "blume/analytics";
 
 export default defineConfig({
-  analytics: [vercel(), pageflock("blur-thebuilder-dk")],
+  analytics: [pageflock("blur-thebuilder-dk")],
 });
 ```
 
-It loads Pageflock's script with automatic events on, so outbound links, file downloads and 404s count too. It needs Blume 2. `PAGEFLOCK_SCRIPT_SRC` exports the script's URL for a site that isn't built with Blume, such as the hub.
+Don't add Blume's `vercel()` adapter. It puts a `<vercel-analytics>` element in the page's head, where HTML doesn't allow one, so the browser moves the stylesheets after it to the body, and Safari shows the page without styles for a moment on a first visit.
+
+`pageflock()` loads Pageflock's script with automatic events on, so outbound links, file downloads and 404s count too. It needs Blume 2. `PAGEFLOCK_SCRIPT_SRC` exports the script's URL for a site that isn't built with Blume, such as the hub.
 
 ## Diagrams
 
