@@ -1,6 +1,6 @@
 {
   "name": "@thebuilder/umbraco-docs",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "Composable Blume presentation and metadata contracts for TheBuilder Umbraco package documentation.",
   "type": "module",
   "license": "MIT",
@@ -52,6 +52,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
+    "umbraco-docs-icons": "dist/icons/cli.js",
     "umbraco-docs-og": "dist/og/cli.js"
   },
   "scripts": {
