@@ -11,5 +11,7 @@ export default defineOgConfig({
   root: {
     title: "Umbraco packages",
     description: "Built to stay out of the way.",
+    // Social sites cache a share image by its address, so a redesigned card needs a new one.
+    image: "/og/v2/index.png",
   },
 });

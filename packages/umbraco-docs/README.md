@@ -200,6 +200,22 @@ Which packages it shows comes from `related` on the current package's entry in t
 
 Package logos can be a public-root path like `/logo.svg` or an absolute https URL, as the hub uses.
 
+## Site icons
+
+`umbraco-docs-icons` draws the icons a docs site needs besides its favicon. Put a `favicon.svg` in the public directory, drawn for 16px: no glow, bold lines and almost no margin. Then run the command, which finds that directory in the site's `umbraco-docs.config.mjs`:
+
+```sh
+pnpm exec umbraco-docs-icons
+pnpm exec umbraco-docs-icons --check
+```
+
+It puts the mark on the family's dark tile and writes two files next to it:
+
+- `apple-touch-icon.png`, for the iOS home screen: 180px, square and opaque.
+- `favicon.ico`, for browsers without SVG icons: 16, 32 and 48px.
+
+Blume finds both by name. A custom page that uses `PageLayout` itself must pass `appleIcon={config.appleIcon}` next to `favicon`. `PageShell` does it already.
+
 ## Open Graph images
 
 Create `umbraco-docs.config.mjs` with content/public directories, a `/social` or `/og` prefix, root card copy, and the product logo to render into each card. Pages opt in with Blume-native `title`, `description`, and `seo.image` frontmatter.
@@ -222,5 +238,7 @@ pnpm exec umbraco-docs-og --check
 ```
 
 Generation is deterministic. Check mode fails when an expected image is missing or stale.
+
+Social sites cache a share image by its address. After a redesign, give the images new addresses, or the old ones can stay in use: set `prefix` to a new folder, such as `/og/v2`, and change the same part of `seo.image` on each page and `ogImage` on the landing page.
 
 To replace the default gradient, set `background` to a public image, such as `background: "/og/backdrop.png"`. It is scaled to cover the 1200×630 card and the text goes on top, so keep its left side calm. The hub renders its backdrop from its hero shaders with `apps/hub/scripts/render-og-backdrop.ts`.

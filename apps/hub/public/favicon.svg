@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="26 22 204 204">
+  <!-- mark.svg redrawn for 16px: bolder lines and less margin. -->
+  <linearGradient id="mark-u" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#5468e8"/>
+    <stop offset=".52" stop-color="#9657d2"/>
+    <stop offset="1" stop-color="#d452a8"/>
+  </linearGradient>
+  <path d="M58 46v88a70 70 0 0 0 140 0V46" fill="none" stroke="url(#mark-u)" stroke-width="44" stroke-linecap="round"/>
+  <rect x="102" y="102" width="52" height="52" rx="12" fill="url(#mark-u)"/>
+</svg>

@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @thebuilder/umbraco-docs build && node node_modules/@thebuilder/umbraco-docs/dist/og/cli.js && astro dev",
+    "dev": "pnpm --filter @thebuilder/umbraco-docs build && node node_modules/@thebuilder/umbraco-docs/dist/icons/cli.js && node node_modules/@thebuilder/umbraco-docs/dist/og/cli.js && astro dev",
     "build": "pnpm --filter @thebuilder/umbraco-docs build && pnpm run build:site",
-    "build:site": "node node_modules/@thebuilder/umbraco-docs/dist/og/cli.js && astro check && astro build",
+    "build:site": "node node_modules/@thebuilder/umbraco-docs/dist/icons/cli.js && node node_modules/@thebuilder/umbraco-docs/dist/og/cli.js && astro check && astro build",
     "check:og": "node node_modules/@thebuilder/umbraco-docs/dist/og/cli.js --check",
     "og:backdrop": "pnpm --filter @thebuilder/umbraco-docs build && node scripts/render-og-backdrop.ts"
   },

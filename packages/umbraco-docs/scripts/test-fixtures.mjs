@@ -34,6 +34,8 @@ for (const directory of directories) {
     // the hero has no link of its own.
     const docsHtml = await readFile(`${directory}/.blume-verify/dist/overview/index.html`, "utf8");
     for (const page of [html, docsHtml]) {
+      assert.match(page, /<link href="\/favicon\.svg" rel="icon"/);
+      assert.match(page, /<link href="\/apple-touch-icon\.png" rel="apple-touch-icon"/);
       const header = page.slice(page.indexOf("data-blume-header"), page.indexOf("</header>"));
       assert.equal(header.match(/href="https:\/\/github\.com\/thebuilder\/fixture"/g)?.length, 1);
       assert.match(header, /data-blume-search-open/);
